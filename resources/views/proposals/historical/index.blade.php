@@ -12,7 +12,7 @@
 @include('proposals.historical.styles-v2')
 <div class="ecp-history">
     <div class="ecp-kpis" aria-label="Indicadores de propostas">
-        @foreach (['total'=>['Propostas cadastradas','Inclui o histórico importado'],'draft'=>['Rascunhos','Em preparação'],'sent'=>['Emitidas / enviadas','Sem aceite identificado'],'accepted'=>['Aceitas','Aceite formal ou anexo idêntico']] as $histKey=>$histCard)
+        @foreach (['total'=>['Propostas cadastradas','Inclui o histórico importado'],'draft'=>['Rascunhos','Em preparação'],'sent'=>['Emitidas / enviadas','Sem aceite identificado'],'accepted'=>['Aceitas','Aceite formal ou anexo correspondente'],'declined'=>['Recusadas','Recusa formal ou anexo correspondente'],'presented'=>['Apresentadas','Em negociação'],'waiting'=>['Em espera','Oportunidade futura'],'discarded'=>['Descartadas','Situação no HubSpot'],'out_of_focus'=>['Fora de foco','Situação no HubSpot'],'partially_accepted'=>['Aceite parcial','Aceite de parte dos serviços']] as $histKey=>$histCard)
             <a class="ecp-kpi {{ $histKey === 'accepted' ? 'ecp-kpi-accepted' : '' }} {{ ($histData['status'] === $histKey || ($histKey === 'total' && $histData['status'] === '')) ? 'ecp-kpi-active' : '' }}" href="{{ url('/propostas').($histKey === 'total' ? '' : '?hist_status='.$histKey) }}">
                 <span class="ecp-label">{{ $histCard[0] }}</span>
                 <strong>{{ number_format($histData['counts'][$histKey],0,',','.') }}</strong>
@@ -20,7 +20,6 @@
             </a>
         @endforeach
     </div>
-    @include('proposals.crm-summary-v28')
     <section class="ecp-panel">
         <div class="ecp-head">
             <div><h2>Todas as propostas</h2><p class="ecp-sub">Valores e documentos originais, sem recalcular o histórico.</p></div>
@@ -29,7 +28,7 @@
         <form action="{{ url('/propostas') }}" method="GET" class="ecp-filter">
             <label class="ecp-search">Cliente, contato, responsável ou número<input name="hist_q" value="{{ $histData['q'] }}" placeholder="Pesquisar proposta..." maxlength="200"></label>
             <label>Serviço<select name="hist_service"><option value="">Todos</option>@foreach($serviceNames as $key=>$value)<option value="{{ $key }}" @selected($histData['service']===$key)>{{ $value }}</option>@endforeach</select></label>
-            <label>Situação<select name="hist_status"><option value="">Todas</option>@foreach(['draft'=>'Rascunho','sent'=>'Emitida / enviada','accepted'=>'Aceita'] as $key=>$value)<option value="{{ $key }}" @selected($histData['status']===$key)>{{ $value }}</option>@endforeach</select></label>
+            <label>Situação<select name="hist_status"><option value="">Todas</option>@foreach(['draft'=>'Rascunho','sent'=>'Emitida / enviada','accepted'=>'Aceita','declined'=>'Recusada','presented'=>'Apresentada / em negociação','waiting'=>'Em espera','discarded'=>'Descartada','out_of_focus'=>'Fora de foco','partially_accepted'=>'Aceite parcial'] as $key=>$value)<option value="{{ $key }}" @selected($histData['status']===$key)>{{ $value }}</option>@endforeach</select></label>
             <label>Ano<input name="hist_year" value="{{ $histData['year'] }}" pattern="20[0-9]{2}" inputmode="numeric" maxlength="4" placeholder="Todos"></label>
             <div class="ecp-filter-actions"><button class="ecp-btn ecp-btn-primary" type="submit">Buscar</button><a class="ecp-btn" href="{{ url('/propostas') }}">Limpar</a></div>
         </form>
@@ -42,13 +41,16 @@
                         $historical = $histProposal->origin === 'imported';
                         $docName = $histData['names']->get($histProposal->id)?->first()?->original_name;
                         $title = $histProposal->getAttribute('hist_title') ?: ($historical ? ($docName ?: 'Proposta histórica') : ($histProposal->legacy_code ?: 'Proposta '.$histProposal->id));
+                        // EC_REVISION_GROUP_V304
+                        if (!$historical && $histProposal->proposal_numbers) { $title = 'Proposta EC '.implode(' / EC ', (array) $histProposal->proposal_numbers); }
                         $svc = \App\Services\Proposals\HistoricalProposalReadModel::labels($histProposal->getAttribute('hist_services') ?? $histProposal->service_codes);
                         $monthly = $historical ? $histProposal->getAttribute('hist_monthly_amount') : $histProposal->monthly_final;
                         $once = $historical ? $histProposal->getAttribute('hist_one_time_amount') : $histProposal->one_time_final;
                         $formal = $histProposal->status === 'accepted';
-                        // EC_ATTACHMENT_V29
-                        $crmAccepted = (bool) $histProposal->getAttribute('hist_attachment_accepted') && in_array($histProposal->status,['imported','issued','sent','partially_accepted'],true);
-                        $priorCrmV29 = $historical && !$crmAccepted && $histProposal->getAttribute('hist_commercial_status') === 'accepted_crm';
+                        // EC_COMMERCIAL_STATUS_V30
+                        $effectiveV30 = (string) $histProposal->getAttribute('hist_effective_status');
+                        $crmAccepted = !$formal && $effectiveV30 === 'accepted';
+                        $priorCrmV29 = $historical && !$crmAccepted && $effectiveV30 === 'imported' && $histProposal->getAttribute('hist_commercial_status') === 'accepted_crm';
                         $crmHistoryRow = $histFinanceRows->get($histProposal->id);
                         $rawEvidence = $crmHistoryRow?->evidence;
                         $listCrmCompany = $crmHistoryRow?->crm_company_id ? $crmCompanyNames->get($crmHistoryRow->crm_company_id) : null;
@@ -79,6 +81,14 @@
                         $responsibleEmail = $historical ? ($histProposal->getAttribute('hist_responsible_email') ?: ($identity['responsible_email'] ?? null)) : null;
                         $implantation = $finance['implantation_amount'] ?? null;
                         $conditionalImplantation = ($finance['implantation_mode'] ?? '') === 'conditional';
+                        // EC_IMPLANTATION_V306
+                        $implantationV306 = $evidence['implantation_v306'] ?? [];
+                        // EC_CISBRA_COVER_V307
+                        if (!empty($implantationV306['cover_title'])) { $title = $implantationV306['cover_title']; }
+                        if (($implantationV306['version'] ?? null) === 306) {
+                            $implantation = $implantationV306['amount'];
+                            $conditionalImplantation = $implantationV306['mode'] === 'conditional';
+                        }
                         $nativeItems = !$historical ? (array) (($histProposal->price_snapshot ?? [])['items'] ?? []) : [];
                         $state = $finance['monthly_state'] ?? '';
                         $auditV11 = $evidence['audit_v11'] ?? [];
@@ -95,11 +105,11 @@
                         $percentV10 = $historical && ($termsV10['kind'] ?? '') === 'percentage_addon';
                         $numberV10 = $evidence['finance_v10'] ?? [];
                         $bundle = $historical && ($finance['billing_mode'] ?? '') === 'historical_bundle_one_time';
-                        $statusText = $formal ? 'Aceita formalmente' : ($crmAccepted ? 'Aceita por anexo' : ($historical ? ($priorCrmV29 ? 'Aceite anterior · conferir anexo' : 'Emitida / enviada') : match($histProposal->status){'draft'=>'Rascunho','issued','sent'=>'Emitida / enviada',default=>$histProposal->status}));
+                        $statusText = $formal ? 'Aceita formalmente' : ($crmAccepted ? 'Aceita por anexo' : ($priorCrmV29 ? 'Aceite anterior · conferir anexo' : (\App\Services\Proposals\ProposalCommercialStatusV30::LABELS[$effectiveV30] ?? $effectiveV30)));
                         $statusClass = $formal || $crmAccepted ? 'ecp-chip-accepted' : ($historical || in_array($histProposal->status,['issued','sent'],true) ? 'ecp-chip-sent' : '');
                     @endphp
                     <tr>
-                        <td><div class="ecp-name" title="{{ $title }}">{{ str_replace('_',' ',(string)$title) }}</div>@if($reviewV24)<span class="ecp-sub">{{ $reviewV24['cover_number'] === 'Não informado' ? 'Sem numeração na capa' : 'Capa: EC '.$reviewV24['cover_number'] }}@if($reviewV24['filename_number'] !== $reviewV24['cover_number']) · arquivo EC {{ $reviewV24['filename_number'] }}@endif</span>@elseif(!empty($numberV10['number_warning']))<span class="ecp-sub">Capa: EC {{ $numberV10['document_number'] }} · conferir número do arquivo</span>@elseif($histProposal->getAttribute('hist_number'))<span class="ecp-sub">EC {{ $histProposal->getAttribute('hist_year') }} / {{ $histProposal->getAttribute('hist_number') }}</span>@elseif(!empty($numberV10['document_number']))<span class="ecp-sub">EC {{ $numberV10['document_number'] }} · capa</span>@endif</td>
+                        <td><div class="ecp-name" title="{{ $title }}">{{ str_replace('_',' ',(string)$title) }}</div>@if(!$historical && (int)$histProposal->revision>0)<span class="ecp-sub">REV{{ $histProposal->revision }} · versão atual</span>@endif @if((int)$histProposal->getAttribute('pending_revisions_v304')>0)<span class="ecp-sub">Revisão em preparação</span>@endif@if(!empty($implantationV306['cover_number']))<span class="ecp-sub">Capa: EC {{ $implantationV306['cover_number'] }} · arquivo EC {{ $implantationV306['filename_number'] }}</span>@elseif($reviewV24)<span class="ecp-sub">{{ $reviewV24['cover_number'] === 'Não informado' ? 'Sem numeração na capa' : 'Capa: EC '.$reviewV24['cover_number'] }}@if($reviewV24['filename_number'] !== $reviewV24['cover_number']) · arquivo EC {{ $reviewV24['filename_number'] }}@endif</span>@elseif(!empty($numberV10['number_warning']))<span class="ecp-sub">Capa: EC {{ $numberV10['document_number'] }} · conferir número do arquivo</span>@elseif($histProposal->getAttribute('hist_number'))<span class="ecp-sub">EC {{ $histProposal->getAttribute('hist_year') }} / {{ $histProposal->getAttribute('hist_number') }}</span>@elseif(!empty($numberV10['document_number']))<span class="ecp-sub">EC {{ $numberV10['document_number'] }} · capa</span>@endif</td>
                         <td><div class="ecp-client">{{ $reviewV24['client'] ?? $identity['client_legal_name'] ?? $histProposal->client_name }}</div>@if($contact)<span class="ecp-sub">Contato: {{ $contact }}</span>@endif</td>
                         <td>{{ $responsible ?: 'Não identificado' }}@if($responsibleEmail)<span class="ecp-sub" style="overflow-wrap:anywhere">{{ $responsibleEmail }}</span>@endif</td>
                         <td>@if(!empty($reviewV24['scope']))<span class="ecp-service">{{ $reviewV24['scope'] }}</span>@else @forelse($svc as $code)<span class="ecp-service">{{ $bundle && $code === 'ACOMPANHAMENTO' ? 'Acompanhamento retroativo' : ($serviceNames[$code] ?? $code) }}</span>@empty<span class="ecp-sub">Não identificado</span>@endforelse @endif</td>
@@ -138,6 +148,7 @@
                             @elseif($once !== null && $svc !== ['RETROATIVAS'] && $state !== 'not_applicable')<div class="ecp-money" style="margin-top:3px">{{ \App\Services\Proposals\HistoricalProposalReadModel::money($once) }}</div><span class="ecp-sub">{{ $percentV10 ? 'Desenvolvimento · pontual' : (!$historical ? 'Implantação e avulsos' : (($svc !== ['RETROATIVAS'] && $implantation !== null && $once == $implantation) ? ($conditionalImplantation ? 'Implantação condicional' : 'Implantação') : 'Valor do serviço / pontual')) }} @if(($finance['one_time_state'] ?? '') === 'previous_review')· a conferir @endif</span>@endif
                             @if($historical && $implantation !== null && ($bundle || $svc === ['RETROATIVAS'] || $once === null || $once != $implantation))<span class="ecp-sub">{{ $conditionalImplantation ? 'Implantação condicional: ' : 'Implantação: ' }}{{ \App\Services\Proposals\HistoricalProposalReadModel::money($implantation) }}</span>@endif
                             @endif
+                            @if(($implantationV306['mode'] ?? '') === 'not_stated')<span class="ecp-sub">Sem implantação prevista</span>@endif
                         </td>
                         <td><span class="ecp-chip {{ $statusClass }}">{{ $statusText }}</span>@if($historical && $listCrmDeal)<span class="ecp-sub">{{ $listCrmDeal->name }}</span><span class="ecp-sub">{{ $listCrmDeal->stage_label ?: 'Etapa não informada' }}</span>@elseif($historical && $listCrmCompany)<span class="ecp-sub">HubSpot: {{ $listCrmCompany }}</span><span class="ecp-sub">Confirmar negócio</span>@elseif($historical)<span class="ecp-sub">Conciliar HubSpot</span>@endif</td>
                         <td class="ecp-nowrap">{{ \App\Services\Proposals\HistoricalProposalReadModel::date($reviewV24['issued_on'] ?? $histProposal->getAttribute('hist_issued_on') ?? $histProposal->issued_on ?? $dateV13) }}@if(empty($reviewV24['issued_on']) && !$histProposal->getAttribute('hist_issued_on') && !$histProposal->issued_on && $histProposal->getAttribute('hist_year'))<span class="ecp-sub">Ano: {{ $histProposal->getAttribute('hist_year') }}</span>@endif</td>

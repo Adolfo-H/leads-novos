@@ -44,8 +44,8 @@
                 <label>NFS-e — CNPJs monitorados<input type="number" name="nfse_cnpj_count" min="1" max="100000" value="{{ $fill('nfse_cnpj_count') }}"></label>
                 <label>NFS-e — documentos nos últimos 12 meses<input type="number" name="nfse_total" min="1" max="100000000" value="{{ $fill('nfse_total') }}"><small>Média mensal arredondada; faixas progressivas marginais.</small></label>
                 <label>Data-base da precificação<input type="date" required name="price_date" value="{{ $fmtDate($fill('price_date', now('America/Sao_Paulo')->toDateString())) }}"><small>Reajustes aprovados vigentes até essa data.</small></label>
-                <label>Período recorrente — início<input type="date" name="recurring_from" value="{{ $fmtDate($fill('recurring_from')) }}"></label>
-                <label>Período recorrente — fim<input type="date" name="recurring_to" value="{{ $fmtDate($fill('recurring_to')) }}"></label>
+                <label>Período recorrente — início (opcional)<input type="date" name="recurring_from" value="{{ $fmtDate($fill('recurring_from')) }}"><small>Deixe as duas datas em branco para preencher automaticamente.</small></label>
+                <label>Período recorrente — fim (opcional)<input type="date" name="recurring_to" value="{{ $fmtDate($fill('recurring_to')) }}"><small>Padrão: 12 meses completos anteriores ao mês da data-base. Se o período real for diferente, informe as duas datas.</small></label>
                 <label>Total de notas retroativas<input type="number" min="1" name="retro_total" value="{{ $fill('retro_total') }}"></label>
                 <label>Situação do Licenciamento<select name="license_status">@foreach(['NAO_ATIVO'=>'Não ativo','ATIVO'=>'Já está ativo','SERA_CONTRATADO_NESTE_PEDIDO'=>'Será contratado neste pedido'] as $code=>$label)<option value="{{ $code }}" @selected($fill('license_status','NAO_ATIVO') === $code)>{{ $label }}</option>@endforeach</select></label>
                 <label>Período retroativas — início<input type="date" name="retro_from" value="{{ $fmtDate($fill('retro_from')) }}"></label>

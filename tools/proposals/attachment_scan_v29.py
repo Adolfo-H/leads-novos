@@ -95,28 +95,13 @@ class HubSpot:
             if set(group)!=returned: raise ValueError('Atividades ausentes na resposta: '+kind)
 
     def file(self,fid):
+        # EC_COMMERCIAL_STATUS_V30: authenticated route validated in the real portal.
+        from attachment_download_v30 import download, format_of
         fid=numeric_id(fid)
-        try: meta=self.request(f'/files/v3/files/{fid}')
-        except ApiError as e:
-            if e.code not in (403,404): raise
-            meta={}  # hidden files may still be accessible by signed URL
-        ext=str(meta.get('extension') or '').lower().lstrip('.')
-        name=str(meta.get('name') or '')
-        if not ext and '.' in name: ext=name.rsplit('.',1)[-1].lower()
-        if ext and ext not in ('pdf','doc','docx'): return {'name':name,'extension':ext,'skipped':True}
-        if meta.get('archived') or meta.get('deleted'): raise ValueError('Arquivo arquivado/excluído')
-        size=meta.get('size')
-        if size is not None and int(size)>MAX_BYTES: raise ValueError('Arquivo excede limite de 100 MiB')
-        try: signed=self.request(f'/files/v3/files/{fid}/signed-url')
-        except ApiError as e:
-            if e.code not in (400,403,404) or not str(meta.get('access','')).startswith('PUBLIC_') or not meta.get('url'): raise
-            signed={'url':meta['url'],'name':name,'extension':ext,'size':size}
-        ext=str(signed.get('extension') or ext).lower().lstrip('.')
-        name=str(signed.get('name') or name or ('arquivo-'+fid))
-        if ext and ext not in ('pdf','doc','docx'): return {'name':name,'extension':ext,'skipped':True}
-        if signed.get('size') is not None and int(signed['size'])>MAX_BYTES: raise ValueError('Arquivo excede limite de 100 MiB')
-        digest=download_hash(signed.get('url'))
-        return {'name':name,'extension':ext,'sha256':digest}
+        data=download(self.token, fid, allowed_url)
+        fmt=format_of(data)
+        if fmt=='other': return {'name':'arquivo-'+fid,'extension':fmt,'skipped':True}
+        return {'name':'arquivo-'+fid,'extension':fmt,'sha256':hashlib.sha256(data).hexdigest()}
 
 
 def numeric_id(v):

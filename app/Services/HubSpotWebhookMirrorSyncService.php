@@ -103,6 +103,17 @@ final class HubSpotWebhookMirrorSyncService
         return $handled;
     }
 
+    /** Read one existing remote deal into the local mirror for explicit proposal linking. */
+    public function refreshDealForProposalV305(string $objectId): void
+    {
+        if (preg_match('/^[1-9][0-9]{0,19}$/D', $objectId) !== 1) {
+            throw new RuntimeException('ID de negócio inválido.');
+        }
+        DB::transaction(function () use ($objectId): void {
+            $this->syncDeal($objectId);
+        });
+    }
+
     private function syncObject(
         string $type,
         string $objectId,

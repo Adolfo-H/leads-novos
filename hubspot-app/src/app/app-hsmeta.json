@@ -16,7 +16,9 @@
         "crm.objects.companies.write",
         "crm.objects.contacts.write",
         "crm.objects.deals.write",
-        "crm.objects.owners.read"
+        "crm.objects.owners.read",
+        "files.read",
+        "files.ui_hidden.read"
       ],
       "optionalScopes": [],
       "conditionallyRequiredScopes": []
