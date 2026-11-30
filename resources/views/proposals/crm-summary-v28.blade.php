@@ -1,2 +1,8 @@
+{{-- EC_COMMERCIAL_STATUS_V30 --}}
+@php($ecReportV30 = \App\Services\Proposals\ProposalCommercialStatusV30::report())
+@if($ecReportV30)
+    <section class="ecp-panel" style="margin:12px 0"><div class="ecp-head"><div><h2>Situação comercial · HubSpot</h2><p class="ecp-sub">{{ $ecReportV30['eligible_deals'] ?? 0 }} negócios consultados · {{ $ecReportV30['attachments_checked'] ?? 0 }} anexos conferidos · {{ count($ecReportV30['reconciliation']['classified'] ?? []) }} propostas correspondentes. @if(!($ecReportV30['complete'] ?? false))Leitura parcial: existem pendências de acesso.@endif O indicador conta propostas, não negócios.</p></div><a class="ecp-btn" href="{{ route('proposals.crm-coverage-v28') }}">Ver conferência dos anexos</a></div></section>
+@else
 @php($ecAttachmentReportV29 = \App\Services\Proposals\ProposalAttachmentAcceptanceV29::report())
 <section class="ecp-panel" style="margin:12px 0"><div class="ecp-head"><div><h2>Aceites no HubSpot — comprovados por anexo</h2><p class="ecp-sub">@if($ecAttachmentReportV29){{ $ecAttachmentReportV29['eligible_deals'] ?? 0 }} negócios elegíveis na última consulta · {{ count($ecAttachmentReportV29['reconciliation']['confirmed'] ?? []) }} propostas com documento idêntico · {{ count($ecAttachmentReportV29['reconciliation']['prior_unverified'] ?? []) }} aceites anteriores a conferir.@if(!($ecAttachmentReportV29['complete'] ?? false)) Consulta parcial: existem pendências de acesso.@endif @else Ainda sem conferência de anexos. @endif O indicador de aceitas conta propostas, não negócios.</p></div><a class="ecp-btn" href="{{ route('proposals.crm-coverage-v28') }}">Ver conferência dos anexos</a></div></section>
+@endif

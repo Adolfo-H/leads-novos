@@ -9,7 +9,9 @@ use App\Models\EcProposalDocument;
 use App\Models\HubSpotCompany;
 use App\Models\HubSpotDeal;
 use App\Models\User;
+use App\Services\Proposals\ProposalCommercialStatusV30;
 use App\Services\Proposals\ProposalPricing;
+use App\Services\Proposals\ProposalRevisionListV304;
 use App\Services\Proposals\ProposalWorkflow;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
@@ -61,10 +63,11 @@ final class EcProposalsController extends Controller
     public function index(Request $request): View
     {
         $this->workspace($request);
-        // EC_ATTACHMENT_V29: attachment acceptance is a commercial projection, not a formal signature.
-        $attachment = "EXISTS (SELECT 1 FROM ec_proposal_events AS e29 WHERE e29.proposal_id = ec_proposals.id AND e29.event = 'crm_attachment_acceptance_v29')";
-        $accepted = "(ec_proposals.status = 'accepted' OR (ec_proposals.status IN ('imported','issued','sent','partially_accepted') AND ".$attachment.'))';
-        $query = EcProposal::query()->select('ec_proposals.*')->selectRaw('CASE WHEN '.$attachment.' THEN 1 ELSE 0 END AS attachment_accepted_v29');
+        // EC_COMMERCIAL_STATUS_V30: commercial projection independent of the formal workflow.
+        $projection = ProposalCommercialStatusV30::sql();
+        // EC_REVISION_GROUP_V304: use the same family projection as the historical list.
+        $base = EcProposal::query()->whereRaw(ProposalRevisionListV304::currentSql());
+        $query = (clone $base)->select('ec_proposals.*')->selectRaw($projection.' AS commercial_status_v30')->selectRaw(ProposalRevisionListV304::pendingSql());
         $search = mb_substr(trim((string) $request->query('q', '')), 0, 100);
         if ($search !== '') {
             $query->where(static function ($q) use ($search): void {
@@ -74,15 +77,8 @@ final class EcProposalsController extends Controller
             });
         }
         $status = (string) $request->query('status', 'all');
-        if (in_array($status, ['draft', 'issued', 'sent', 'accepted', 'partially_accepted', 'declined', 'imported', 'generation_failed'], true)) {
-            if ($status === 'accepted') {
-                $query->whereRaw($accepted);
-            } else {
-                $query->where('status', $status);
-                if (in_array($status, ['issued', 'sent'], true)) {
-                    $query->whereRaw('NOT ('.$attachment.')');
-                }
-            }
+        if (in_array($status, ['draft', 'issued', 'sent', 'accepted', 'partially_accepted', 'declined', 'imported', 'generation_failed', 'presented', 'waiting', 'discarded', 'out_of_focus'], true)) {
+            $query->whereRaw($projection.' = ?', [$status]);
         }
         $service = (string) $request->query('service', 'all');
         if (in_array($service, ProposalPricing::ALL, true)) {
@@ -94,11 +90,12 @@ final class EcProposalsController extends Controller
         }
         $list = $query->orderByDesc('id')->paginate(15)->withQueryString();
         $counts = [
-            'total' => EcProposal::query()->count(),
-            'draft' => EcProposal::query()->where('status', 'draft')->count(),
-            'issued' => EcProposal::query()->whereIn('status', ['issued', 'sent'])->whereRaw('NOT ('.$attachment.')')->count(),
-            'accepted' => EcProposal::query()->whereRaw($accepted)->count(),
+            'total' => (clone $base)->count(),
+            'issued' => (clone $base)->whereRaw($projection." IN ('imported','issued','sent')")->count(),
         ];
+        foreach (['draft', 'accepted', 'declined', 'presented', 'waiting', 'discarded', 'out_of_focus', 'partially_accepted'] as $key) {
+            $counts[$key] = (clone $base)->whereRaw($projection.' = ?', [$key])->count();
+        }
 
         return view('proposals.index', compact('list', 'counts', 'search', 'status', 'service', 'year'));
     }

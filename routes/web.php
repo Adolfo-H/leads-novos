@@ -18,6 +18,7 @@ use App\Http\Controllers\CampaignWizardController;
 use App\Http\Controllers\EcProposalsController;
 use App\Http\Controllers\HistoricalProposalCrmController;
 use App\Http\Controllers\HubSpotWebhookController;
+use App\Http\Controllers\ProposalDealLinkV305Controller;
 use App\Http\Controllers\ProposalExtrasV28Controller;
 use App\Http\Controllers\WhatsappOperationsHttpController;
 use App\Http\Controllers\WhatsappPairHttpController;
@@ -327,5 +328,6 @@ Route::middleware(['auth', 'verified', 'commercial.workspace'])->group(function 
     Route::post('/propostas/{proposal}/duplicar', [EcProposalsController::class, 'duplicate'])->whereNumber('proposal')->name('proposals.duplicate');
     Route::post('/propostas/{proposal}/revisar', [EcProposalsController::class, 'revise'])->whereNumber('proposal')->name('proposals.revise');
     Route::post('/propostas/{proposal}/situacao', [EcProposalsController::class, 'changeStatus'])->whereNumber('proposal')->name('proposals.status');
+    Route::post('/propostas/{proposal}/vincular-negocio', [ProposalDealLinkV305Controller::class, 'link'])->whereNumber('proposal')->middleware('throttle:20,1')->name('proposals.deal-link-v305');
     Route::get('/propostas/{proposal}/documentos/{document}', [EcProposalsController::class, 'download'])->whereNumber('proposal')->whereNumber('document')->name('proposals.document');
 });

@@ -27,6 +27,12 @@
     $conditionalDiscountV10 = !empty($termsV10['conditional_discount']);
     $implantation = $finance['implantation_amount'] ?? null;
     $conditionalImplantation = ($finance['implantation_mode'] ?? '') === 'conditional';
+    // EC_IMPLANTATION_V306
+    $implantationV306 = $histEvidence['implantation_v306'] ?? [];
+    if (($implantationV306['version'] ?? null) === 306) {
+        $implantation = $implantationV306['amount'];
+        $conditionalImplantation = $implantationV306['mode'] === 'conditional';
+    }
     $singleFee = ($finance['calculation_mode'] ?? '') === 'single_fee';
     $preFixed = ($finance['billing_mode'] ?? '') === 'pre_fixed_reference';
     $annualLabel = isset($finance['reference_year']) ? ('Documentos em '.$finance['reference_year']) : (($finance['annual_basis'] ?? '') === 'projected' ? 'Projeção anual da precificação' : 'Documentos em 12 meses');
@@ -41,10 +47,13 @@
     $serviceNames = ['LICENCIAMENTO'=>'Licenciamento','RETROATIVAS'=>'Retroativas','ACOMPANHAMENTO'=>'Acompanhamento','DFE'=>'DF-e','NFSE'=>'NFS-e'];
     $servicesText = implode(', ', array_map(fn($code) => $bundle && $code === 'ACOMPANHAMENTO' ? 'Acompanhamento retroativo' : ($serviceNames[$code] ?? $code), $histSvc));
     $title = $histInfo?->title ?: ($histDocs->first()?->original_name ?: 'Proposta histórica');
+    // EC_CISBRA_COVER_V307
+    if (!empty($implantationV306['cover_title'])) { $title = $implantationV306['cover_title']; }
     $formal = $histProposal->status === 'accepted';
-    // EC_ATTACHMENT_V29
-    $crmAccepted = in_array($histProposal->status,['imported','issued','sent','partially_accepted'],true) && \App\Services\Proposals\ProposalAttachmentAcceptanceV29::verified((int) $histProposal->id);
-    $priorCrmV29 = !$crmAccepted && $histInfo?->commercial_status === 'accepted_crm';
+    // EC_COMMERCIAL_STATUS_V30
+    $effectiveV30 = \App\Services\Proposals\ProposalCommercialStatusV30::effective((int) $histProposal->id, (string) $histProposal->status);
+    $crmAccepted = !$formal && $effectiveV30 === 'accepted';
+    $priorCrmV29 = !$crmAccepted && $effectiveV30 === 'imported' && $histInfo?->commercial_status === 'accepted_crm';
     $monthly = $histInfo?->monthly_amount;
     $auditV11 = $histEvidence['audit_v11'] ?? [];
     $monthlyAuditV11 = $auditV11['monthly'] ?? [];
@@ -71,18 +80,17 @@
     if ($useV13Price && isset($priceV13['one_time'])) { $onceText = \App\Services\Proposals\HistoricalProposalReadModel::money($priceV13['one_time']); }
 
 @endphp
-@include('proposals.attachment-evidence-v29',['attachmentProposalId'=>$histProposal->id])
+@include('proposals.commercial-evidence-v30',['attachmentProposalId'=>$histProposal->id])
 @include('proposals.historical.styles-v2')
 <div class="ecp-history">
     <div class="ecp-detail-top">
         <div>
             <a class="ecp-link" href="{{ url('/propostas') }}">← Todas as propostas</a>
             <div class="ecp-detail-title">{{ str_replace('_',' ',(string)$title) }}</div>
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="ecp-chip {{ $formal || $crmAccepted ? 'ecp-chip-accepted' : 'ecp-chip-sent' }}">{{ $formal ? 'Aceita formalmente' : ($crmAccepted ? 'Aceita por anexo' : ($priorCrmV29 ? 'Aceite anterior · conferir anexo' : 'Emitida / enviada')) }}</span><span class="ecp-sub">{{ $reviewV24['client'] ?? $identity['client_legal_name'] ?? $histProposal->client_name }} @if($reviewV24) · {{ $reviewV24['cover_number'] === 'Não informado' ? 'Sem numeração na capa' : 'EC '.$reviewV24['cover_number'] }} @elseif(!empty($numberV10['document_number'])) · EC {{ $numberV10['document_number'] }} @elseif($histInfo?->historic_number) · EC {{ $histInfo->historic_year }} / {{ $histInfo->historic_number }} @endif</span></div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="ecp-chip {{ $formal || $crmAccepted ? 'ecp-chip-accepted' : 'ecp-chip-sent' }}">{{ $formal ? 'Aceita formalmente' : ($crmAccepted ? 'Aceita por anexo' : ($priorCrmV29 ? 'Aceite anterior · conferir anexo' : (\App\Services\Proposals\ProposalCommercialStatusV30::LABELS[$effectiveV30] ?? $effectiveV30))) }}</span><span class="ecp-sub">{{ $reviewV24['client'] ?? $identity['client_legal_name'] ?? $histProposal->client_name }} @if(!empty($implantationV306['cover_number'])) · EC {{ $implantationV306['cover_number'] }} @elseif($reviewV24) · {{ $reviewV24['cover_number'] === 'Não informado' ? 'Sem numeração na capa' : 'EC '.$reviewV24['cover_number'] }} @elseif(!empty($numberV10['document_number'])) · EC {{ $numberV10['document_number'] }} @elseif($histInfo?->historic_number) · EC {{ $histInfo->historic_year }} / {{ $histInfo->historic_number }} @endif</span></div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
             @if($histDocs->first())<a class="ecp-btn ecp-btn-primary" href="{{ route('proposals.document',[$histProposal,$histDocs->first()->id]) }}">Baixar documento original</a>@endif
-            <form method="POST" action="{{ route('proposals.duplicate',$histProposal) }}">@csrf<button type="submit" class="ecp-btn">Duplicar como novo</button></form>
         </div>
     </div>
     @if($reviewV24)
@@ -96,7 +104,7 @@
     <div class="ecp-summary">
         <div class="ecp-value ecp-value-main"><span class="ecp-label">{{ $percentV10 ? 'Adicional sobre mensalidade vigente' : ($pointOnly ? ($bundle ? 'Valor total dos serviços · pagamento único' : ($conditionalDiscountV10 ? 'Serviço · com desconto condicional' : 'Valor do serviço · pagamento único')) : ($displayDeclaredV11 ? 'Investimento mensal declarado' : ($preFixed ? 'Mensalidade pré-fixada' : 'Mensalidade final'))) }}</span><strong>{{ $pointOnly ? $onceText : $monthlyText }}@if(!$pointOnly && !$percentV10 && ($monthly !== null || $displayDeclaredV11))<span class="ecp-sub" style="display:inline">/mês</span>@endif</strong><span class="ecp-sub">{{ $displayDeclaredV11 ? 'Conforme texto do PDF · requer conferência' : ($percentV10 ? 'Percentual condicional, sem valor fixo em reais' : (($finance['monthly_state'] ?? '') === 'previous_review' || ($pointOnly && ($finance['one_time_state'] ?? '') === 'previous_review') ? 'Valor anterior — conferir original' : ($bundle && !empty($finance['bundle_estimated']) ? 'Valor estimado no documento' : 'Valor histórico do documento'))) }}</span></div>
         @if($percentV10)<div class="ecp-value"><span class="ecp-label">Desenvolvimento · pagamento único</span><strong>{{ $onceText }}</strong><span class="ecp-sub">Valor apresentado para entrega do projeto</span></div>
-        @else<div class="ecp-value"><span class="ecp-label">{{ $conditionalImplantation ? 'Implantação condicional' : 'Implantação' }}</span><strong>{{ $implantation === null ? (($finance['implantation_state'] ?? '') === 'conflict' ? 'Valores divergentes' : 'Não informado') : \App\Services\Proposals\HistoricalProposalReadModel::money($implantation) }}</strong><span class="ecp-sub">{{ $conditionalImplantation ? 'Cobrada somente na condição prevista no documento' : ($implantation !== null ? 'Conforme documento original' : 'Sem valor de implantação identificado no documento') }}</span></div>@endif
+        @else<div class="ecp-value"><span class="ecp-label">{{ $conditionalImplantation ? 'Implantação condicional' : 'Implantação' }}</span><strong>{{ $implantation === null ? (($implantationV306['mode'] ?? '') === 'not_stated' ? 'Sem implantação prevista' : (($finance['implantation_state'] ?? '') === 'conflict' ? 'Valores divergentes' : 'Não informado')) : \App\Services\Proposals\HistoricalProposalReadModel::money($implantation) }}</strong><span class="ecp-sub">{{ $conditionalImplantation ? 'Cobrada somente na condição prevista no documento' : (($implantationV306['mode'] ?? '') === 'not_stated' ? 'Nenhum valor discriminado no PDF' : ($implantation !== null ? 'Conforme documento original' : 'Sem valor de implantação identificado no documento')) }}</span></div>@endif
         <div class="ecp-value"><span class="ecp-label">{{ $percentV10 ? 'Base da cobrança percentual' : ($pointOnly ? ($bundle ? 'Base das consultas retroativas' : 'Base total de documentos') : ($finance['base_label'] ?? 'Base mensal de referência')) }}</span><strong>{{ $percentV10 ? 'Mensalidade vigente' : (isset($finance['base_quantity']) && is_numeric($finance['base_quantity']) ? number_format((float)$finance['base_quantity'],0,',','.') : 'Não identificada') }}</strong><span class="ecp-sub">{{ $percentV10 ? 'Base em reais não informada no documento' : 'Documentos fiscais · conforme proposta' }}</span></div>
     </div>
     @if($pointOnly && $once === null)
@@ -108,6 +116,9 @@
     @if($quoteConflictV11 && !$pointOnly && !$percentV10)
         @include('proposals.historical.price-audit-v11')
     @endif
+    @endif
+    @if(($implantationV306['version'] ?? null) === 306)
+        <div class="ecp-note ecp-spaced"><strong>Implantação:</strong> {{ $implantationV306['note'] }} <span class="ecp-sub">{{ $implantationV306['source'] }}</span></div>
     @endif
     @if($useV13Price) @include('proposals.historical.review-evidence-v13') @endif
     @if(($issueAuditV11['state'] ?? '') === 'explicit_with_other_dates')

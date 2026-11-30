@@ -34,6 +34,14 @@ final class ProposalWorkflow
                 throw ValidationException::withMessages(['service_codes' => 'Uma revisão mantém os mesmos serviços. Para novo escopo, duplique como nova proposta com nova numeração.']);
             }
         }
+        // EC_PERIOD_REFERENCE_V30_3: use the previous 12 complete calendar months only when both dates are blank.
+        if (array_intersect($services, ['LICENCIAMENTO', 'ACOMPANHAMENTO']) !== []
+            && (int) ($values['recurring_total'] ?? 0) > 0
+            && empty($values['recurring_from']) && empty($values['recurring_to'])) {
+            $reference = CarbonImmutable::parse((string) ($values['price_date'] ?? now('America/Sao_Paulo')->toDateString()), 'America/Sao_Paulo')->startOfMonth();
+            $values['recurring_from'] = $reference->subYear()->toDateString();
+            $values['recurring_to'] = $reference->subDay()->toDateString();
+        }
         // Salvar rascunho incompleto é permitido; cotação exige os volumes obrigatórios.
         $quote = null;
         $official = array_diff($services, ProposalPricing::OFFICIAL) === [];
@@ -151,6 +159,13 @@ final class ProposalWorkflow
             if (! in_array($locked->status, ['draft', 'generation_failed'], true)) {
                 throw ValidationException::withMessages(['proposal' => 'Proposta já emitida ou não editável.']);
             }
+            if ($locked->parent_id !== null && $locked->status === 'draft') {
+                $newer = EcProposal::query()->where('parent_id', $locked->parent_id)
+                    ->where('revision', '>', $locked->revision)->exists();
+                if ($newer) {
+                    throw ValidationException::withMessages(['proposal' => 'Existe uma revisão mais recente. Abra essa versão antes de emitir.']);
+                }
+            }
             $this->assertComplete($locked);
             if ($locked->status === 'draft') {
                 $quote = app(ProposalPricing::class)->quote([
@@ -220,10 +235,13 @@ final class ProposalWorkflow
         if (! is_string($proposal->client_logo_path) || ! Storage::disk('local')->exists($proposal->client_logo_path)) {
             throw ValidationException::withMessages(['proposal' => 'Anexe o logo do cliente antes da emissão.']);
         }
-        if (array_intersect($services, ['LICENCIAMENTO', 'ACOMPANHAMENTO']) !== [] && (
-            (int) $proposal->recurring_total < 1 || ! $proposal->recurring_from || ! $proposal->recurring_to
-        )) {
-            throw ValidationException::withMessages(['proposal' => 'Informe volume e período dos últimos 12 meses.']);
+        if (array_intersect($services, ['LICENCIAMENTO', 'ACOMPANHAMENTO']) !== []) {
+            if ((int) $proposal->recurring_total < 1) {
+                throw ValidationException::withMessages(['proposal' => 'Informe o volume de notas dos últimos 12 meses.']);
+            }
+            if (! $proposal->recurring_from || ! $proposal->recurring_to) {
+                throw ValidationException::withMessages(['proposal' => 'Edite e salve o rascunho: informe ambas as datas ou deixe as duas em branco para usar os 12 meses completos anteriores à data-base.']);
+            }
         }
         if (in_array('DFE', $services, true) && ((int) $proposal->getAttribute('dfe_cnpj_count') < 1 || (int) $proposal->getAttribute('dfe_cnpj_count') > 350 || $proposal->getAttribute('dfe_total') === null)) {
             throw ValidationException::withMessages(['proposal' => 'Informe de 1 a 350 CNPJs e o volume anual de DF-e.']);
@@ -410,6 +428,22 @@ final class ProposalWorkflow
         return DB::transaction(function () use ($actor, $original): EcProposal {
             $parentId = (int) ($original->parent_id ?: $original->id);
             $base = EcProposal::query()->whereKey($parentId)->lockForUpdate()->firstOrFail();
+            // EC_REVISION_GROUP_V304: serialize revision creation on the root, reuse a pending draft.
+            $current = ProposalRevisionListV304::current($base);
+            if ((int) $current->id !== (int) $original->id) {
+                throw ValidationException::withMessages(['proposal' => 'Abra a versão atual para criar uma revisão.']);
+            }
+            $pending = EcProposal::query()->where('parent_id', $parentId)
+                ->where('revision', '>', $current->revision)
+                ->whereIn('status', ['draft', 'generating', 'generation_failed'])
+                ->orderByDesc('revision')->orderByDesc('id')->first();
+            if ($pending !== null) {
+                if ($pending->status === 'draft') {
+                    return $pending;
+                }
+                throw ValidationException::withMessages(['proposal' => 'Existe uma revisão em geração ou com falha. Abra a revisão existente e conclua o processamento.']);
+            }
+            $original = $current;
             $max = (int) EcProposal::query()->where('parent_id', $parentId)->max('revision');
             $values = $original->only([
                 'client_name', 'client_contact', 'client_email', 'client_cnpj', 'client_logo_path',

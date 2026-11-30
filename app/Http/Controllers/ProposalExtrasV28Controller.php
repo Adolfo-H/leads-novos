@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Services\Proposals\ProposalAttachmentAcceptanceV29;
+use App\Services\Proposals\ProposalCommercialStatusV30;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -42,6 +43,11 @@ final class ProposalExtrasV28Controller extends Controller
     public function coverage(Request $request): View
     {
         abort_unless($this->user($request)->isCommercialManager(), 403);
+        // EC_COMMERCIAL_STATUS_V30
+        $report = ProposalCommercialStatusV30::report();
+        if ($report !== null) {
+            return view('proposals.commercial-coverage-v30', compact('report'));
+        }
         $report = ProposalAttachmentAcceptanceV29::report();
 
         return view('proposals.attachment-coverage-v29', compact('report'));
