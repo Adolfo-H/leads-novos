@@ -12,11 +12,14 @@ final class HistoricalProposalReadModel
     /** @return array<string,mixed> */
     public function listing(Request $request): array
     {
-        $base = EcProposal::query()->leftJoin('ec_proposal_history_metadata as hist', 'hist.proposal_id', '=', 'ec_proposals.id')
+        // EC_PROPOSAL_LIST_ACTIONS_V308
+        $families = EcProposal::query()->leftJoin('ec_proposal_history_metadata as hist', 'hist.proposal_id', '=', 'ec_proposals.id')
             ->whereRaw(ProposalRevisionListV304::currentSql());
+        $base = (clone $families)->whereRaw(ProposalListActionsV308::activeSql());
         // EC_REVISION_GROUP_V304: one current record per explicit proposal family.
         // EC_COMMERCIAL_STATUS_V30: commercial projection independent of formal workflow.
-        $projection = ProposalCommercialStatusV30::sql();
+        // EC_EXCLUSIVE_NO_HUBSPOT_V3014
+        $projection = ProposalCommercialStatusV30::displaySql();
         $conditions = [
             'draft' => $projection." = 'draft'",
             'sent' => $projection." IN ('imported','issued','sent')",
@@ -27,14 +30,21 @@ final class HistoricalProposalReadModel
             'discarded' => $projection." = 'discarded'",
             'out_of_focus' => $projection." = 'out_of_focus'",
             'partially_accepted' => $projection." = 'partially_accepted'",
+            'no_hubspot' => $projection." = 'no_hubspot'", // EC_CRM_DECISION_V309
         ];
-        $counts = ['total' => (clone $base)->count('ec_proposals.id')];
+        $counts = [
+            'total' => (clone $base)->count('ec_proposals.id'),
+            'archived' => (clone $families)->whereRaw(ProposalListActionsV308::archivedSql())->count('ec_proposals.id'),
+        ];
         foreach ($conditions as $key => $condition) {
             $counts[$key] = (clone $base)->whereRaw($condition)->count('ec_proposals.id');
         }
         $q = mb_substr($request->string('hist_q')->trim()->toString(), 0, 200);
         $service = $request->string('hist_service')->toString();
         $status = $request->string('hist_status')->toString();
+        if ($status === 'archived') {
+            $base = (clone $families)->whereRaw(ProposalListActionsV308::archivedSql());
+        }
         $year = $request->string('hist_year')->toString();
         if ($q !== '') {
             $pattern = '%'.mb_strtolower($q).'%';
@@ -72,7 +82,7 @@ final class HistoricalProposalReadModel
                     ->orWhereYear('ec_proposals.issued_on', $year);
             });
         }
-        $page = $base->select('ec_proposals.*')->selectRaw($projection.' AS hist_effective_status')->selectRaw(ProposalRevisionListV304::pendingSql())->selectRaw('CASE WHEN '.$projection." = 'accepted' THEN 1 ELSE 0 END AS hist_attachment_accepted")->addSelect([
+        $page = $base->select('ec_proposals.*')->selectRaw($projection.' AS hist_effective_status')->selectRaw(ProposalCrmDecisionV309::decisionSql().' AS crm_decision_v309')->selectRaw(ProposalRevisionListV304::pendingSql())->selectRaw('CASE WHEN '.$projection." = 'accepted' THEN 1 ELSE 0 END AS hist_attachment_accepted")->addSelect([
             'hist.title as hist_title', 'hist.document_name as hist_document_name', 'hist.historic_year as hist_year',
             'hist.historic_number as hist_number', 'hist.issued_on as hist_issued_on', 'hist.responsible_name as hist_responsible_name',
             'hist.responsible_email as hist_responsible_email', 'hist.monthly_amount as hist_monthly_amount', 'hist.one_time_amount as hist_one_time_amount',

@@ -1,7 +1,11 @@
 {{-- EC_PROPOSALS_V28 --}}
 @php
     $histData = app(\App\Services\Proposals\HistoricalProposalReadModel::class)->listing(request());
+    // EC_PROPOSAL_LIST_ACTIONS_V308
     $histPage = $histData['page'];
+    $histDealLinksV308 = \App\Services\Proposals\ProposalListActionsV308::dealLinks($histPage->getCollection());
+    // EC_CRM_CONFIRMATION_V3012
+    $histCrmContexts3012 = \App\Services\Proposals\ProposalCrmLinkLabelV3011::contexts($histPage->getCollection());
     $histFinanceRows = \Illuminate\Support\Facades\DB::table('ec_proposal_history_metadata')
         ->whereIn('proposal_id', $histPage->getCollection()->pluck('id')->all())
         ->get(['proposal_id', 'evidence', 'crm_company_id', 'crm_deal_id'])->keyBy('proposal_id');
@@ -11,8 +15,9 @@
 @endphp
 @include('proposals.historical.styles-v2')
 <div class="ecp-history">
+    {{-- EC_NO_HUBSPOT_KPI_V3013 --}}
     <div class="ecp-kpis" aria-label="Indicadores de propostas">
-        @foreach (['total'=>['Propostas cadastradas','Inclui o histórico importado'],'draft'=>['Rascunhos','Em preparação'],'sent'=>['Emitidas / enviadas','Sem aceite identificado'],'accepted'=>['Aceitas','Aceite formal ou anexo correspondente'],'declined'=>['Recusadas','Recusa formal ou anexo correspondente'],'presented'=>['Apresentadas','Em negociação'],'waiting'=>['Em espera','Oportunidade futura'],'discarded'=>['Descartadas','Situação no HubSpot'],'out_of_focus'=>['Fora de foco','Situação no HubSpot'],'partially_accepted'=>['Aceite parcial','Aceite de parte dos serviços']] as $histKey=>$histCard)
+        @foreach (['total'=>['Propostas cadastradas','Não inclui as arquivadas'],'draft'=>['Rascunhos','Em preparação'],'sent'=>['Emitidas / enviadas','Sem aceite identificado'],'accepted'=>['Aceitas','Aceite formal ou anexo correspondente'],'declined'=>['Recusadas','Recusa formal ou anexo correspondente'],'presented'=>['Apresentadas','Em negociação'],'waiting'=>['Em espera','Oportunidade futura'],'discarded'=>['Descartadas','Situação no HubSpot'],'no_hubspot'=>['Sem negócio no HubSpot','Ausência de negócio confirmada']] as $histKey=>$histCard)
             <a class="ecp-kpi {{ $histKey === 'accepted' ? 'ecp-kpi-accepted' : '' }} {{ ($histData['status'] === $histKey || ($histKey === 'total' && $histData['status'] === '')) ? 'ecp-kpi-active' : '' }}" href="{{ url('/propostas').($histKey === 'total' ? '' : '?hist_status='.$histKey) }}">
                 <span class="ecp-label">{{ $histCard[0] }}</span>
                 <strong>{{ number_format($histData['counts'][$histKey],0,',','.') }}</strong>
@@ -22,13 +27,17 @@
     </div>
     <section class="ecp-panel">
         <div class="ecp-head">
-            <div><h2>Todas as propostas</h2><p class="ecp-sub">Valores e documentos originais, sem recalcular o histórico.</p></div>
-            <a class="ecp-btn" href="{{ route('proposals.import.page') }}">Importar histórico</a>
+            <div><h2>{{ $histData['status'] === 'archived' ? 'Propostas arquivadas' : ($histData['status'] === 'no_hubspot' ? 'Propostas sem negócio no HubSpot' : 'Todas as propostas') }}</h2><p class="ecp-sub">Valores e documentos originais, sem recalcular o histórico.</p></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <a class="ecp-btn" href="{{ route('proposals.index', ['hist_status'=>'archived']) }}">Arquivadas ({{ $histData['counts']['archived'] }})</a>
+                @if($histData['status'] === 'archived')<a class="ecp-btn" href="{{ route('proposals.index') }}">Voltar à lista ativa</a>@endif
+                <a class="ecp-btn" href="{{ route('proposals.import.page') }}">Importar histórico</a>
+            </div>
         </div>
         <form action="{{ url('/propostas') }}" method="GET" class="ecp-filter">
             <label class="ecp-search">Cliente, contato, responsável ou número<input name="hist_q" value="{{ $histData['q'] }}" placeholder="Pesquisar proposta..." maxlength="200"></label>
             <label>Serviço<select name="hist_service"><option value="">Todos</option>@foreach($serviceNames as $key=>$value)<option value="{{ $key }}" @selected($histData['service']===$key)>{{ $value }}</option>@endforeach</select></label>
-            <label>Situação<select name="hist_status"><option value="">Todas</option>@foreach(['draft'=>'Rascunho','sent'=>'Emitida / enviada','accepted'=>'Aceita','declined'=>'Recusada','presented'=>'Apresentada / em negociação','waiting'=>'Em espera','discarded'=>'Descartada','out_of_focus'=>'Fora de foco','partially_accepted'=>'Aceite parcial'] as $key=>$value)<option value="{{ $key }}" @selected($histData['status']===$key)>{{ $value }}</option>@endforeach</select></label>
+            <label>Situação<select name="hist_status"><option value="">Todas</option>@foreach(['draft'=>'Rascunho','sent'=>'Emitida / enviada','accepted'=>'Aceita','declined'=>'Recusada','presented'=>'Apresentada / em negociação','waiting'=>'Em espera','discarded'=>'Descartada','out_of_focus'=>'Fora de foco','partially_accepted'=>'Aceite parcial','archived'=>'Arquivadas','no_hubspot'=>'Sem negócio no HubSpot'] as $key=>$value)<option value="{{ $key }}" @selected($histData['status']===$key)>{{ $value }}</option>@endforeach</select></label>
             <label>Ano<input name="hist_year" value="{{ $histData['year'] }}" pattern="20[0-9]{2}" inputmode="numeric" maxlength="4" placeholder="Todos"></label>
             <div class="ecp-filter-actions"><button class="ecp-btn ecp-btn-primary" type="submit">Buscar</button><a class="ecp-btn" href="{{ url('/propostas') }}">Limpar</a></div>
         </form>
@@ -48,9 +57,12 @@
                         $once = $historical ? $histProposal->getAttribute('hist_one_time_amount') : $histProposal->one_time_final;
                         $formal = $histProposal->status === 'accepted';
                         // EC_COMMERCIAL_STATUS_V30
+                        // EC_CRM_VISIBILITY_V3010
+                        // EC_CRM_DECISION_V309
+                        $crmMode309 = (string)$histProposal->getAttribute('crm_decision_v309');
                         $effectiveV30 = (string) $histProposal->getAttribute('hist_effective_status');
                         $crmAccepted = !$formal && $effectiveV30 === 'accepted';
-                        $priorCrmV29 = $historical && !$crmAccepted && $effectiveV30 === 'imported' && $histProposal->getAttribute('hist_commercial_status') === 'accepted_crm';
+                        $priorCrmV29 = $crmMode309 === 'automatic' && $historical && !$crmAccepted && $effectiveV30 === 'imported' && $histProposal->getAttribute('hist_commercial_status') === 'accepted_crm';
                         $crmHistoryRow = $histFinanceRows->get($histProposal->id);
                         $rawEvidence = $crmHistoryRow?->evidence;
                         $listCrmCompany = $crmHistoryRow?->crm_company_id ? $crmCompanyNames->get($crmHistoryRow->crm_company_id) : null;
@@ -105,8 +117,13 @@
                         $percentV10 = $historical && ($termsV10['kind'] ?? '') === 'percentage_addon';
                         $numberV10 = $evidence['finance_v10'] ?? [];
                         $bundle = $historical && ($finance['billing_mode'] ?? '') === 'historical_bundle_one_time';
-                        $statusText = $formal ? 'Aceita formalmente' : ($crmAccepted ? 'Aceita por anexo' : ($priorCrmV29 ? 'Aceite anterior · conferir anexo' : (\App\Services\Proposals\ProposalCommercialStatusV30::LABELS[$effectiveV30] ?? $effectiveV30)));
+                        $statusText = $formal ? 'Aceita formalmente' : ($crmAccepted ? 'Aceita' : ($priorCrmV29 ? 'Aceite anterior · conferir anexo' : (\App\Services\Proposals\ProposalCommercialStatusV30::LABELS[$effectiveV30] ?? $effectiveV30)));
                         $statusClass = $formal || $crmAccepted ? 'ecp-chip-accepted' : ($historical || in_array($histProposal->status,['issued','sent'],true) ? 'ecp-chip-sent' : '');
+                        // EC_EXCLUSIVE_NO_HUBSPOT_V3014
+                        if ($effectiveV30 === 'no_hubspot') {
+                            $statusText = \App\Services\Proposals\ProposalCommercialStatusV30::LABELS['no_hubspot'];
+                            $statusClass = '';
+                        }
                     @endphp
                     <tr>
                         <td><div class="ecp-name" title="{{ $title }}">{{ str_replace('_',' ',(string)$title) }}</div>@if(!$historical && (int)$histProposal->revision>0)<span class="ecp-sub">REV{{ $histProposal->revision }} · versão atual</span>@endif @if((int)$histProposal->getAttribute('pending_revisions_v304')>0)<span class="ecp-sub">Revisão em preparação</span>@endif@if(!empty($implantationV306['cover_number']))<span class="ecp-sub">Capa: EC {{ $implantationV306['cover_number'] }} · arquivo EC {{ $implantationV306['filename_number'] }}</span>@elseif($reviewV24)<span class="ecp-sub">{{ $reviewV24['cover_number'] === 'Não informado' ? 'Sem numeração na capa' : 'Capa: EC '.$reviewV24['cover_number'] }}@if($reviewV24['filename_number'] !== $reviewV24['cover_number']) · arquivo EC {{ $reviewV24['filename_number'] }}@endif</span>@elseif(!empty($numberV10['number_warning']))<span class="ecp-sub">Capa: EC {{ $numberV10['document_number'] }} · conferir número do arquivo</span>@elseif($histProposal->getAttribute('hist_number'))<span class="ecp-sub">EC {{ $histProposal->getAttribute('hist_year') }} / {{ $histProposal->getAttribute('hist_number') }}</span>@elseif(!empty($numberV10['document_number']))<span class="ecp-sub">EC {{ $numberV10['document_number'] }} · capa</span>@endif</td>
@@ -150,9 +167,9 @@
                             @endif
                             @if(($implantationV306['mode'] ?? '') === 'not_stated')<span class="ecp-sub">Sem implantação prevista</span>@endif
                         </td>
-                        <td><span class="ecp-chip {{ $statusClass }}">{{ $statusText }}</span>@if($historical && $listCrmDeal)<span class="ecp-sub">{{ $listCrmDeal->name }}</span><span class="ecp-sub">{{ $listCrmDeal->stage_label ?: 'Etapa não informada' }}</span>@elseif($historical && $listCrmCompany)<span class="ecp-sub">HubSpot: {{ $listCrmCompany }}</span><span class="ecp-sub">Confirmar negócio</span>@elseif($historical)<span class="ecp-sub">Conciliar HubSpot</span>@endif</td>
+                        <td><span class="ecp-chip {{ $statusClass }}" data-proposal-display-status="{{ $effectiveV30 }}" @if($effectiveV30 === 'no_hubspot') data-crm-link-state="none" @endif>{{ $statusText }}</span>@include('proposals.crm-row-status-v309',['crmContext3012'=>$histCrmContexts3012[(int)$histProposal->id] ?? []])</td>
                         <td class="ecp-nowrap">{{ \App\Services\Proposals\HistoricalProposalReadModel::date($reviewV24['issued_on'] ?? $histProposal->getAttribute('hist_issued_on') ?? $histProposal->issued_on ?? $dateV13) }}@if(empty($reviewV24['issued_on']) && !$histProposal->getAttribute('hist_issued_on') && !$histProposal->issued_on && $histProposal->getAttribute('hist_year'))<span class="ecp-sub">Ano: {{ $histProposal->getAttribute('hist_year') }}</span>@endif</td>
-                        <td class="ecp-action ecp-nowrap">@include('proposals.historical.detail-link')</td>
+                        <td class="ecp-action ecp-nowrap">@include('proposals.row-actions-v308',['actionProposal'=>$histProposal,'actionLinks'=>$histDealLinksV308[(int)$histProposal->id] ?? [],'actionArchived'=>$histData['status'] === 'archived','actionFilter'=>$histData['status']])</td>
                     </tr>
                 @empty<tr><td colspan="8" class="ecp-empty">Nenhuma proposta encontrada.</td></tr>@endforelse
                 </tbody>

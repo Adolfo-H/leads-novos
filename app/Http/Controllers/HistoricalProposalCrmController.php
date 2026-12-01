@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\EcProposal;
 use App\Models\User;
+use App\Services\HubSpotWebhookMirrorSyncService;
+use App\Services\Proposals\ProposalActivityV305;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,9 +21,23 @@ final class HistoricalProposalCrmController extends Controller
         abort_unless($proposal->origin === 'imported', 422);
         $data = $request->validate([
             'company_external_id' => ['required', 'string', 'regex:/^[0-9]{1,20}$/D'],
-            'deal_external_id' => ['required', 'string', 'regex:/^[0-9]{1,20}$/D'],
+            'deal_external_id' => ['required', 'string', 'max:500'],
+            'refresh_mirror' => ['nullable', 'boolean'],
             'confirm_crm' => ['accepted'],
         ]);
+        // EC_CRM_DECISION_V309: an explicit historical link may use any actual association.
+        $dealExternal = ProposalActivityV305::dealId((string) $data['deal_external_id'], (string) config('services.hubspot.portal_id', ''));
+        if ($dealExternal === null) {
+            throw ValidationException::withMessages(['deal_external_id' => 'Informe o ID ou o link de um negócio da conta HubSpot configurada.']);
+        }
+        $data['deal_external_id'] = $dealExternal;
+        if ($request->boolean('refresh_mirror')) {
+            try {
+                app(HubSpotWebhookMirrorSyncService::class)->refreshDealForProposalV305($dealExternal);
+            } catch (\Throwable) {
+                throw ValidationException::withMessages(['deal_external_id' => 'Não foi possível atualizar o negócio no espelho. Confira o ID ou tente novamente.']);
+            }
+        }
         DB::transaction(function () use ($proposal, $data, $actor): void {
             $p = EcProposal::query()->whereKey($proposal->id)->lockForUpdate()->firstOrFail();
             abort_unless($p->origin === 'imported', 422);
@@ -34,8 +50,8 @@ final class HistoricalProposalCrmController extends Controller
             }
             $links = DB::table('hubspot_company_deal')->where('hubspot_deal_id', $deal->id)->get();
             $own = $links->firstWhere('hubspot_company_id', $company->id);
-            if ($own === null || ($links->count() !== 1 && (! $own->is_primary || $links->where('is_primary', true)->count() !== 1))) {
-                throw ValidationException::withMessages(['deal_external_id' => 'O negócio não pertence comercialmente à empresa selecionada. Confira a empresa principal no HubSpot.']);
+            if ($own === null) {
+                throw ValidationException::withMessages(['deal_external_id' => 'A empresa não está associada a esse negócio no espelho do HubSpot. Confira os IDs ou marque Atualizar negócio antes de vincular.']);
             }
             $evidence = json_decode((string) $meta->evidence, true, 512, JSON_THROW_ON_ERROR);
             if (! is_array($evidence)) {

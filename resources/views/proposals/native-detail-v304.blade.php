@@ -1,3 +1,4 @@
+{{-- EC_EXCLUSIVE_NO_HUBSPOT_V3014 --}}
 {{-- EC_REVISION_GROUP_V304: same design system as historical details, with native frozen values. --}}
 @php
     $moneyV304 = static fn($value) => \App\Services\Proposals\HistoricalProposalReadModel::money($value);
@@ -12,7 +13,7 @@
     $revisionV304 = (int) $proposal->revision;
     $revisionLabelV304 = $revisionV304 > 0 ? 'REV'.$revisionV304 : 'Original';
     $titleV304 = $numbersV304 ? 'Proposta '.$numberV304.($revisionV304 > 0 ? ' · '.$revisionLabelV304 : '') : 'Rascunho de proposta';
-    $statusV304 = \App\Services\Proposals\ProposalCommercialStatusV30::effective((int) $proposal->id, (string) $proposal->status);
+    $statusV304 = \App\Services\Proposals\ProposalCommercialStatusV30::displayEffective((int) $proposal->id, (string) $proposal->status);
     $statusLabelV304 = \App\Services\Proposals\ProposalCommercialStatusV30::LABELS[$statusV304] ?? $statusV304;
     $versionsV304 = \App\Services\Proposals\ProposalRevisionListV304::versions($proposal);
     $currentV304 = \App\Services\Proposals\ProposalRevisionListV304::current($proposal);
@@ -104,14 +105,16 @@
         <div class="ecp-head"><div><h2>Versões da proposta</h2><p class="ecp-sub">Mesmo número comercial. Cada PDF e situação pertencem à sua versão.</p></div></div>
         <div class="ecp-scroll"><table class="ecp-table"><thead><tr><th>Versão</th><th>Emissão</th><th>Mensalidade</th><th>Situação</th><th>Ações</th></tr></thead><tbody>
             @foreach($versionsV304 as $versionV304)
-                @php($versionStatusV304 = \App\Services\Proposals\ProposalCommercialStatusV30::effective((int)$versionV304->id,(string)$versionV304->status))
+                @php($versionStatusV304 = \App\Services\Proposals\ProposalCommercialStatusV30::displayEffective((int)$versionV304->id,(string)$versionV304->status))
                 <tr><td><strong>{{ (int)$versionV304->revision > 0 ? 'REV'.$versionV304->revision : 'Original' }}</strong>@if((int)$versionV304->id===(int)$currentV304->id)<span class="ecp-sub">Versão atual da lista</span>@endif</td><td>{{ $dateV304($versionV304->issued_on) }}</td><td>{{ $moneyV304($versionV304->monthly_final) }}</td><td>{{ \App\Services\Proposals\ProposalCommercialStatusV30::LABELS[$versionStatusV304] ?? $versionStatusV304 }}</td><td>@if((int)$versionV304->id===(int)$proposal->id)<span class="ecp-sub">Em exibição</span>@else<a class="ecp-link" href="{{ route('proposals.show',$versionV304) }}">Ver detalhes e PDF</a>@endif</td></tr>
             @endforeach
         </tbody></table></div>
     </section>
     <section class="ecp-panel">
-        <div class="ecp-head"><h2>Empresa e negócio · HubSpot</h2></div>
-        <dl class="ecp-facts"><div><dt>Empresa no HubSpot</dt><dd>{{ $company?->name ?: 'Não vinculada' }}</dd>@if($company && ctype_digit($portal))<a class="ecp-link" target="_blank" rel="noopener noreferrer" href="https://app.hubspot.com/contacts/{{ $portal }}/record/0-2/{{ $company->hubspot_id }}">Abrir empresa no HubSpot ↗</a>@endif</div><div><dt>Negócio associado</dt><dd>{{ $deal?->name ?: 'Não vinculado' }}</dd>@if($deal && ctype_digit($portal))<a class="ecp-link" target="_blank" rel="noopener noreferrer" href="https://app.hubspot.com/contacts/{{ $portal }}/record/0-3/{{ $deal->hubspot_id }}">Abrir negócio no HubSpot ↗</a>@endif</div><div><dt>Etapa atual no espelho</dt><dd>{{ $deal?->stage_label ?: 'Não identificada' }}</dd></div></dl>
+        {{-- EC_CRM_CONFIRMATION_V3012 --}}
+        @php($crmNative3012 = \App\Services\Proposals\ProposalCrmLinkLabelV3011::context($proposal))
+        <div class="ecp-head"><h2>Empresa e negócio · HubSpot</h2><span data-crm-link-state="{{ $crmNative3012['state'] }}" class="ecp-chip {{ $crmNative3012['state'] === 'linked' ? 'ecp-chip-accepted' : 'ecp-chip-pending' }}">{{ \App\Services\Proposals\ProposalCrmLinkLabelV3011::LABELS[$crmNative3012['state']] }}</span></div>
+        <dl class="ecp-facts"><div><dt>Empresa no HubSpot</dt><dd>{{ $company?->name ?: 'Não vinculada' }}</dd>@if($company && ctype_digit($portal))<a class="ecp-link" target="_blank" rel="noopener noreferrer" href="https://app.hubspot.com/contacts/{{ $portal }}/record/0-2/{{ $company->hubspot_id }}">Abrir empresa no HubSpot ↗</a>@endif</div><div><dt>Negócio associado</dt><dd>{{-- EC_CRM_DECISION_V309 --}}{{ $crmNative3012['state'] === 'linked' ? ($crmNative3012['name'] ?: 'Negócio confirmado') : \App\Services\Proposals\ProposalCrmLinkLabelV3011::LABELS[$crmNative3012['state']] }}</dd>@if($crmNative3012['state'] === 'linked' && ctype_digit($portal))<a class="ecp-link" target="_blank" rel="noopener noreferrer" href="https://app.hubspot.com/contacts/{{ $portal }}/record/0-3/{{ $crmNative3012['external_id'] }}">Abrir negócio no HubSpot ↗</a>@endif</div><div><dt>Etapa atual no espelho</dt><dd>{{ $crmNative3012['state'] === 'linked' ? ($crmNative3012['stage'] ?: 'Não identificada') : 'A confirmar' }}</dd></div></dl>
         {{-- EC_PROPOSAL_ACTIVITY_V305 --}}
         @include('proposals.native-deal-link-v305')
         @include('proposals.commercial-evidence-v30',['attachmentProposalId'=>$proposal->id])

@@ -22,6 +22,7 @@ final class ProposalCommercialStatusV30
         'pending' => 'Sem confirmação atual', 'draft' => 'Rascunho', 'issued' => 'Emitida',
         'sent' => 'Enviada', 'imported' => 'Emitida / enviada', 'partially_accepted' => 'Aceite parcial',
         'generation_failed' => 'Erro de PDF', 'generating' => 'Gerando',
+        'no_hubspot' => 'Sem negócio no HubSpot',
     ];
 
     public const PREFIX = 'crm_attachment_status_v30_';
@@ -40,7 +41,9 @@ final class ProposalCommercialStatusV30
      */
     public static function sql(): string
     {
-        return <<<'SQL'
+        // EC_CRM_DECISION_V309
+        // EC_CRM_VISIBILITY_V3010
+        $automatic = <<<'SQL'
         (CASE WHEN ec_proposals.status IN ('imported','issued','sent','partially_accepted') THEN COALESCE(
             (SELECT CASE v30.event
                 WHEN 'crm_attachment_status_v30_presented' THEN 'presented'
@@ -57,6 +60,27 @@ final class ProposalCommercialStatusV30
             (CASE WHEN EXISTS (SELECT 1 FROM ec_proposal_events AS v29 WHERE v29.proposal_id = ec_proposals.id AND v29.event = 'crm_attachment_acceptance_v29') THEN 'accepted' ELSE ec_proposals.status END)
         ) ELSE ec_proposals.status END)
         SQL;
+
+        return "(CASE WHEN ec_proposals.status IN ('imported','issued','sent','partially_accepted') AND ".ProposalCrmDecisionV309::decisionSql()." = 'none' THEN (CASE WHEN ec_proposals.status = 'partially_accepted' THEN ec_proposals.status ELSE COALESCE(".ProposalCrmVisibilityV3010::frozenSql().", ec_proposals.status) END) WHEN ec_proposals.status IN ('imported','issued','sent') AND ".ProposalCrmDecisionV309::decisionSql()." = 'linked' THEN COALESCE(".ProposalCrmDecisionV309::linkedStateSql().", ec_proposals.status) WHEN ec_proposals.status = 'partially_accepted' AND ".ProposalCrmDecisionV309::decisionSql()." = 'linked' THEN ec_proposals.status ELSE ".$automatic.' END)';
+    }
+
+    /**
+     * EC_EXCLUSIVE_NO_HUBSPOT_V3014: absence is a mutually exclusive displayed category.
+     * The previous commercial and formal records remain untouched.
+     *
+     * @return literal-string
+     */
+    public static function displaySql(): string
+    {
+        return '(CASE WHEN '.ProposalCrmDecisionV309::decisionSql()." = 'none' THEN 'no_hubspot' ELSE ".self::sql().' END)';
+    }
+
+    public static function displayEffective(int $id, string $formal): string
+    {
+        $row = DB::table('ec_proposals')->where('ec_proposals.id', $id)->selectRaw(self::displaySql().' AS displayed3014')->first();
+        $value = $row?->displayed3014;
+
+        return is_string($value) ? $value : $formal;
     }
 
     /** @return array<string,mixed>|null */
@@ -73,17 +97,11 @@ final class ProposalCommercialStatusV30
 
     public static function effective(int $id, string $formal): string
     {
-        if (! in_array($formal, ['imported', 'issued', 'sent', 'partially_accepted'], true)) {
-            return $formal;
-        }
-        $e = self::evidence($id);
-        if ($e !== null) {
-            $state = $e['state'] ?? null;
+        $row = DB::table('ec_proposals')->where('ec_proposals.id', $id)->selectRaw(self::sql().' AS effective309')->first();
 
-            return is_string($state) && in_array($state, self::STAGES, true) ? $state : $formal;
-        }
+        $value = $row?->effective309;
 
-        return ProposalAttachmentAcceptanceV29::verified($id) ? 'accepted' : $formal;
+        return is_string($value) ? $value : $formal;
     }
 
     /** @return array<string,mixed>|null */

@@ -28,6 +28,7 @@ final class ProposalActivityV305
         'status_partially_accepted' => 'Aceite parcial registrado',
         'status_declined' => 'Recusa registrada',
         self::LINK_EVENT => 'Negócio vinculado',
+        ProposalCrmDecisionV309::NONE => 'Sem negócio no HubSpot',
     ];
 
     private static function commercialLinks(): Builder
@@ -70,7 +71,8 @@ final class ProposalActivityV305
      * Link only the chosen version, and never rewrite another version's association or formal state.
      * A missing deal from an explicit ID can be read into the existing local CRM mirror.
      */
-    public function link(User $actor, EcProposal $proposal, string $dealId, ?string $companyExternalId, bool $lookup): void
+    // EC_CRM_DECISION_V309: secondary associations only on explicit manager confirmation.
+    public function link(User $actor, EcProposal $proposal, string $dealId, ?string $companyExternalId, bool $lookup, bool $allowSecondary = false): void
     {
         abort_unless($actor->isCommercialManager(), 403);
         abort_if($proposal->origin === 'imported' || $proposal->status === 'generating', 422);
@@ -89,7 +91,7 @@ final class ProposalActivityV305
                 if ($deal === null) {
                     app(HubSpotWebhookMirrorSyncService::class)->refreshDealForProposalV305($dealId);
                     $deal = HubSpotDeal::query()->where('hubspot_id', $dealId)->first();
-                } elseif (! self::belongs($companyId, (int) $deal->getKey())) {
+                } elseif (! self::belongs($companyId, (int) $deal->getKey()) && ! ($allowSecondary && ProposalCrmDecisionV309::associated($companyId, (int) $deal->getKey()))) {
                     app(HubSpotDealCompanyAssociationService::class)->syncForDeal($deal);
                 }
             } catch (Throwable) {
@@ -100,16 +102,16 @@ final class ProposalActivityV305
             throw ValidationException::withMessages(['deal_lookup' => 'Negócio não encontrado. Confira o ID externo ou use a busca pelo ID/link após sincronizar o HubSpot.']);
         }
         $localDealId = (int) $deal->getKey();
-        DB::transaction(function () use ($actor, $proposal, $company, $companyId, $deal, $localDealId, $dealId): void {
+        DB::transaction(function () use ($actor, $proposal, $company, $companyId, $deal, $localDealId, $dealId, $allowSecondary): void {
             $locked = EcProposal::query()->whereKey($proposal->id)->lockForUpdate()->firstOrFail();
             abort_if($locked->origin === 'imported' || $locked->status === 'generating', 422);
             if ($locked->hubspot_company_id !== null && (int) $locked->hubspot_company_id !== $companyId) {
                 throw ValidationException::withMessages(['company_external_id' => 'A empresa vinculada à proposta mudou. Reabra a tela e confira.']);
             }
-            if (! self::belongs($companyId, $localDealId)) {
-                throw ValidationException::withMessages(['deal_lookup' => 'O negócio não pertence à empresa vinculada (empresa única ou principal no HubSpot). Confira a associação no CRM.']);
+            if (! self::belongs($companyId, $localDealId) && ! ($allowSecondary && ProposalCrmDecisionV309::associated($companyId, $localDealId))) {
+                throw ValidationException::withMessages(['deal_lookup' => 'Confira a empresa associada ao negócio. Para uma associação secundária real, confirme a opção específica de vínculo.']);
             }
-            if ((int) $locked->hubspot_company_id === $companyId && (int) $locked->hubspot_deal_id === $localDealId) {
+            if ((int) $locked->hubspot_company_id === $companyId && (int) $locked->hubspot_deal_id === $localDealId && ProposalCrmDecisionV309::detail((int) $locked->id)['mode'] === 'linked') {
                 return;
             }
             $previous = ['company_id' => $locked->hubspot_company_id, 'deal_id' => $locked->hubspot_deal_id];

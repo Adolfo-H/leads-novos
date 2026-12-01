@@ -1,3 +1,4 @@
+{{-- EC_EXCLUSIVE_NO_HUBSPOT_V3014 --}}
 @php
     $histInfo = app(\App\Services\Proposals\HistoricalProposalReadModel::class)->details((int)$histProposal->id);
     $histDocs = \Illuminate\Support\Facades\DB::table('ec_proposal_documents')->where('proposal_id',$histProposal->id)->whereIn('kind',['historical_pdf','historical_original'])->orderBy('id')->get(['id','original_name','mime','bytes']);
@@ -51,9 +52,12 @@
     if (!empty($implantationV306['cover_title'])) { $title = $implantationV306['cover_title']; }
     $formal = $histProposal->status === 'accepted';
     // EC_COMMERCIAL_STATUS_V30
-    $effectiveV30 = \App\Services\Proposals\ProposalCommercialStatusV30::effective((int) $histProposal->id, (string) $histProposal->status);
+    // EC_CRM_VISIBILITY_V3010
+    // EC_CRM_DECISION_V309
+    $crmMode309 = \App\Services\Proposals\ProposalCrmDecisionV309::detail((int)$histProposal->id)['mode'];
+    $effectiveV30 = \App\Services\Proposals\ProposalCommercialStatusV30::displayEffective((int) $histProposal->id, (string) $histProposal->status);
     $crmAccepted = !$formal && $effectiveV30 === 'accepted';
-    $priorCrmV29 = !$crmAccepted && $effectiveV30 === 'imported' && $histInfo?->commercial_status === 'accepted_crm';
+    $priorCrmV29 = $crmMode309 === 'automatic' && !$crmAccepted && $effectiveV30 === 'imported' && $histInfo?->commercial_status === 'accepted_crm';
     $monthly = $histInfo?->monthly_amount;
     $auditV11 = $histEvidence['audit_v11'] ?? [];
     $monthlyAuditV11 = $auditV11['monthly'] ?? [];
@@ -87,7 +91,7 @@
         <div>
             <a class="ecp-link" href="{{ url('/propostas') }}">← Todas as propostas</a>
             <div class="ecp-detail-title">{{ str_replace('_',' ',(string)$title) }}</div>
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="ecp-chip {{ $formal || $crmAccepted ? 'ecp-chip-accepted' : 'ecp-chip-sent' }}">{{ $formal ? 'Aceita formalmente' : ($crmAccepted ? 'Aceita por anexo' : ($priorCrmV29 ? 'Aceite anterior · conferir anexo' : (\App\Services\Proposals\ProposalCommercialStatusV30::LABELS[$effectiveV30] ?? $effectiveV30))) }}</span><span class="ecp-sub">{{ $reviewV24['client'] ?? $identity['client_legal_name'] ?? $histProposal->client_name }} @if(!empty($implantationV306['cover_number'])) · EC {{ $implantationV306['cover_number'] }} @elseif($reviewV24) · {{ $reviewV24['cover_number'] === 'Não informado' ? 'Sem numeração na capa' : 'EC '.$reviewV24['cover_number'] }} @elseif(!empty($numberV10['document_number'])) · EC {{ $numberV10['document_number'] }} @elseif($histInfo?->historic_number) · EC {{ $histInfo->historic_year }} / {{ $histInfo->historic_number }} @endif</span></div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="ecp-chip {{ $effectiveV30 === 'no_hubspot' ? '' : ($formal || $crmAccepted ? 'ecp-chip-accepted' : 'ecp-chip-sent') }}">@if($effectiveV30 === 'no_hubspot')Sem negócio no HubSpot@else{{ $formal ? 'Aceita formalmente' : ($crmAccepted ? 'Aceita' : ($priorCrmV29 ? 'Aceite anterior · conferir anexo' : (\App\Services\Proposals\ProposalCommercialStatusV30::LABELS[$effectiveV30] ?? $effectiveV30))) }}@endif</span><span class="ecp-sub">{{ $reviewV24['client'] ?? $identity['client_legal_name'] ?? $histProposal->client_name }} @if(!empty($implantationV306['cover_number'])) · EC {{ $implantationV306['cover_number'] }} @elseif($reviewV24) · {{ $reviewV24['cover_number'] === 'Não informado' ? 'Sem numeração na capa' : 'EC '.$reviewV24['cover_number'] }} @elseif(!empty($numberV10['document_number'])) · EC {{ $numberV10['document_number'] }} @elseif($histInfo?->historic_number) · EC {{ $histInfo->historic_year }} / {{ $histInfo->historic_number }} @endif</span></div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
             @if($histDocs->first())<a class="ecp-btn ecp-btn-primary" href="{{ route('proposals.document',[$histProposal,$histDocs->first()->id]) }}">Baixar documento original</a>@endif

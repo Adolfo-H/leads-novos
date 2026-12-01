@@ -18,8 +18,10 @@ use App\Http\Controllers\CampaignWizardController;
 use App\Http\Controllers\EcProposalsController;
 use App\Http\Controllers\HistoricalProposalCrmController;
 use App\Http\Controllers\HubSpotWebhookController;
+use App\Http\Controllers\ProposalCrmDecisionV309Controller;
 use App\Http\Controllers\ProposalDealLinkV305Controller;
 use App\Http\Controllers\ProposalExtrasV28Controller;
+use App\Http\Controllers\ProposalListActionsV308Controller;
 use App\Http\Controllers\WhatsappOperationsHttpController;
 use App\Http\Controllers\WhatsappPairHttpController;
 use App\Http\Controllers\WhatsappVerificationController;
@@ -329,5 +331,9 @@ Route::middleware(['auth', 'verified', 'commercial.workspace'])->group(function 
     Route::post('/propostas/{proposal}/revisar', [EcProposalsController::class, 'revise'])->whereNumber('proposal')->name('proposals.revise');
     Route::post('/propostas/{proposal}/situacao', [EcProposalsController::class, 'changeStatus'])->whereNumber('proposal')->name('proposals.status');
     Route::post('/propostas/{proposal}/vincular-negocio', [ProposalDealLinkV305Controller::class, 'link'])->whereNumber('proposal')->middleware('throttle:20,1')->name('proposals.deal-link-v305');
+    // EC_CRM_DECISION_V309
+    Route::post('/propostas/{proposal}/sem-negocio-hubspot', [ProposalCrmDecisionV309Controller::class, 'none'])->whereNumber('proposal')->middleware('throttle:20,1')->name('proposals.crm-none-v309');
+    // EC_PROPOSAL_LIST_ACTIONS_V308
+    Route::post('/propostas/{proposal}/arquivar', [ProposalListActionsV308Controller::class, 'archive'])->whereNumber('proposal')->middleware('throttle:30,1')->name('proposals.list-archive-v308');
     Route::get('/propostas/{proposal}/documentos/{document}', [EcProposalsController::class, 'download'])->whereNumber('proposal')->whereNumber('document')->name('proposals.document');
 });
