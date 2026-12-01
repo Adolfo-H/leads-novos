@@ -23,6 +23,7 @@ final class ProposalDealLinkV305Controller extends Controller
             'deal_lookup' => ['nullable', 'string', 'max:500'],
             'company_external_id' => ['nullable', 'string', 'regex:/^[1-9][0-9]{0,19}$/D'],
             'confirm_link' => ['accepted'],
+            'confirm_secondary' => ['nullable', 'boolean'], // EC_CRM_DECISION_V309
         ]);
         $selected = trim((string) ($data['deal_external_id'] ?? ''));
         $lookup = trim((string) ($data['deal_lookup'] ?? ''));
@@ -34,7 +35,7 @@ final class ProposalDealLinkV305Controller extends Controller
             throw ValidationException::withMessages(['deal_lookup' => 'Informe o ID externo numérico ou o link de negócio da conta HubSpot configurada.']);
         }
         $companyId = $data['company_external_id'] ?? null;
-        $activity->link($actor, $proposal, $id, is_string($companyId) ? $companyId : null, $lookup !== '');
+        $activity->link($actor, $proposal, $id, is_string($companyId) ? $companyId : null, $lookup !== '', $request->boolean('confirm_secondary'));
 
         return redirect()->route('proposals.show', $proposal)->with('proposal_ok', 'Negócio vinculado a esta versão da proposta. Nenhuma alteração foi enviada ao HubSpot.');
     }

@@ -10,6 +10,8 @@ use App\Models\HubSpotCompany;
 use App\Models\HubSpotDeal;
 use App\Models\User;
 use App\Services\Proposals\ProposalCommercialStatusV30;
+use App\Services\Proposals\ProposalCrmDecisionV309;
+use App\Services\Proposals\ProposalListActionsV308;
 use App\Services\Proposals\ProposalPricing;
 use App\Services\Proposals\ProposalRevisionListV304;
 use App\Services\Proposals\ProposalWorkflow;
@@ -64,10 +66,14 @@ final class EcProposalsController extends Controller
     {
         $this->workspace($request);
         // EC_COMMERCIAL_STATUS_V30: commercial projection independent of the formal workflow.
-        $projection = ProposalCommercialStatusV30::sql();
+        // EC_EXCLUSIVE_NO_HUBSPOT_V3014
+        $projection = ProposalCommercialStatusV30::displaySql();
         // EC_REVISION_GROUP_V304: use the same family projection as the historical list.
-        $base = EcProposal::query()->whereRaw(ProposalRevisionListV304::currentSql());
-        $query = (clone $base)->select('ec_proposals.*')->selectRaw($projection.' AS commercial_status_v30')->selectRaw(ProposalRevisionListV304::pendingSql());
+        // EC_PROPOSAL_LIST_ACTIONS_V308
+        $families = EcProposal::query()->whereRaw(ProposalRevisionListV304::currentSql());
+        $base = (clone $families)->whereRaw(ProposalListActionsV308::activeSql());
+        $status = (string) $request->query('status', 'all');
+        $query = ($status === 'archived' ? (clone $families)->whereRaw(ProposalListActionsV308::archivedSql()) : clone $base)->select('ec_proposals.*')->selectRaw($projection.' AS commercial_status_v30')->selectRaw(ProposalCrmDecisionV309::decisionSql().' AS crm_decision_v309')->selectRaw(ProposalRevisionListV304::pendingSql());
         $search = mb_substr(trim((string) $request->query('q', '')), 0, 100);
         if ($search !== '') {
             $query->where(static function ($q) use ($search): void {
@@ -76,9 +82,12 @@ final class EcProposalsController extends Controller
                     ->orWhereRaw('CAST(proposal_numbers AS TEXT) LIKE ?', ['%'.$search.'%']);
             });
         }
-        $status = (string) $request->query('status', 'all');
         if (in_array($status, ['draft', 'issued', 'sent', 'accepted', 'partially_accepted', 'declined', 'imported', 'generation_failed', 'presented', 'waiting', 'discarded', 'out_of_focus'], true)) {
             $query->whereRaw($projection.' = ?', [$status]);
+        }
+        // EC_CRM_DECISION_V309
+        if ($status === 'no_hubspot') {
+            $query->whereRaw($projection." = 'no_hubspot'");
         }
         $service = (string) $request->query('service', 'all');
         if (in_array($service, ProposalPricing::ALL, true)) {
@@ -91,11 +100,14 @@ final class EcProposalsController extends Controller
         $list = $query->orderByDesc('id')->paginate(15)->withQueryString();
         $counts = [
             'total' => (clone $base)->count(),
+            'archived' => (clone $families)->whereRaw(ProposalListActionsV308::archivedSql())->count(),
             'issued' => (clone $base)->whereRaw($projection." IN ('imported','issued','sent')")->count(),
         ];
         foreach (['draft', 'accepted', 'declined', 'presented', 'waiting', 'discarded', 'out_of_focus', 'partially_accepted'] as $key) {
             $counts[$key] = (clone $base)->whereRaw($projection.' = ?', [$key])->count();
         }
+
+        $counts['no_hubspot'] = (clone $base)->whereRaw($projection." = 'no_hubspot'")->count();
 
         return view('proposals.index', compact('list', 'counts', 'search', 'status', 'service', 'year'));
     }
