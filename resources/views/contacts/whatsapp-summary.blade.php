@@ -44,11 +44,13 @@
     <div class="wa12-overview-bottom">
         <div class="wa12-overview-track" role="progressbar" aria-label="Percentual confirmado" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ (int) $wa12Percent }}"><span style="width:{{ (int) $wa12Percent }}%"></span></div>
         <div class="wa12-overview-meta">
+            {{-- EC_WA_OPERATIONAL_NEGATIVE_V3 --}}
+            <a href="{{ route('contacts.whatsapp', ['situacao' => 'no', 'porPagina' => $pageSize]) }}#wa8-lista" class="wa89-directory"><b>{{ $fmt((int) $summary['no']) }}</b> não têm WhatsApp · triagem</a>
             <span><b>{{ $fmt($wa12Review) }}</b> precisam de revisão de formato</span>
             <span><b>{{ $fmt((int) ($wa12Public['indexed'] ?? $wa12Public['matched'] ?? 0)) }}</b> telefones do cadastro divulgados em sites</span>
             <details class="wa12-info-details">
                 <summary>Como funciona a confirmação?</summary>
-                <p><strong>WhatsApp identificado pela integração Web</strong> é um resultado técnico de uma ferramenta não oficial. Links publicados em sites são apenas indícios. Resultados inconclusivos não provam ausência do WhatsApp.</p>
+                <p><strong>WhatsApp identificado pela integração Web</strong> é um resultado técnico de uma ferramenta não oficial. Links publicados em sites são apenas indícios. Consultas inconclusivas entram na categoria operacional Não tem WhatsApp, sem comprovar ausência. Erros de conexão continuam pendentes.</p>
             </details>
         </div>
     </div>

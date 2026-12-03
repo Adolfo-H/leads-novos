@@ -41,6 +41,13 @@ final class ProposalCommercialStatusV30
      */
     public static function sql(): string
     {
+        // EC_INDIVIDUAL_DECISION_V3018: decision for this version, before the CRM projection.
+        return 'COALESCE('.ProposalIndividualDecisionV3018::activeSql().', '.self::automaticSql().')';
+    }
+
+    /** @return literal-string */
+    private static function automaticSql(): string
+    {
         // EC_CRM_DECISION_V309
         // EC_CRM_VISIBILITY_V3010
         $automatic = <<<'SQL'

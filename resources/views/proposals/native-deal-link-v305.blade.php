@@ -1,3 +1,4 @@
+{{-- EC_DETAIL_LAYOUT_V3022 --}}
 {{-- EC_CRM_CONFIRMATION_V3012 --}}
 {{-- EC_PROPOSAL_ACTIVITY_V305 --}}
 @if($canManage && $proposal->origin !== 'imported' && $proposal->status !== 'generating')
@@ -5,9 +6,10 @@
     @php
         $dealOptionsV305 = $company ? \App\Services\Proposals\ProposalActivityV305::deals((int)$company->id) : collect();
     @endphp
-    <div class="ecp-block ecp-spaced" id="ec-deal-link-v305">
-        <h3>{{ ($crmNative3012['state'] ?? '') === 'linked' ? 'Alterar vínculo do negócio' : 'Vincular negócio existente' }}</h3>
-        <p class="ecp-sub">Selecione o negócio já criado no HubSpot ou informe o ID/link dele. A situação comercial acompanha o negócio confirmado nesta versão, sem enviar documentos, alterar o negócio remoto ou registrar aceite formal.</p>
+    <details class="ecp-disclosure ecp-spaced" id="ec-deal-link-v305" @if(($crmNative3012['state'] ?? '') !== 'linked' || $errors->has('deal_external_id') || $errors->has('deal_lookup') || $errors->has('company_external_id') || $errors->has('confirm_link') || $errors->has('confirm_secondary')) open @endif>
+        <summary>{{ ($crmNative3012['state'] ?? '') === 'linked' ? 'Alterar vínculo do negócio' : 'Vincular negócio existente' }}</summary>
+        <div class="ecpd-disclosure-body">
+        <p class="ecp-sub">Selecione o negócio já criado no HubSpot ou informe o ID/link dele. A situação comercial pode acompanhar o negócio confirmado nesta versão, salvo decisão individual, sem enviar documentos, alterar o negócio remoto ou registrar aceite formal.</p>
         <form action="{{ route('proposals.deal-link-v305',$proposal) }}" method="POST" class="formgrid" style="align-items:start">
             @csrf
             @if(!$company)
@@ -21,6 +23,7 @@
             <label class="choice full"><input name="confirm_link" type="checkbox" value="1" required>Confirmo que o negócio selecionado corresponde a esta proposta e empresa.</label>
             <div class="full"><button class="ecp-btn ecp-btn-primary" type="submit">{{ ($crmNative3012['state'] ?? '') === 'linked' ? 'Salvar vínculo' : 'Vincular negócio' }}</button></div>
         </form>
-        @include('proposals.crm-none-v309',['noneProposal309'=>$proposal])
-    </div>
+        </div>
+    </details>
+    @include('proposals.crm-none-v309',['noneProposal309'=>$proposal])
 @endif

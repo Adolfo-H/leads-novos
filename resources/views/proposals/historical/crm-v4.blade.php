@@ -44,7 +44,7 @@
         </tbody></table></div></div>
     @endif
     @if(!$crmNone309 && !$crmCompany && $crmCompanyCandidates->isNotEmpty())<div class="ecp-spaced"><h3>Empresas candidatas</h3>@foreach($crmCompanyCandidates as $candidate)<p class="ecp-sub">{{ $candidate->name }} · ID {{ $candidate->hubspot_id }} @if($crmHubUrl('0-2',$candidate->hubspot_id))<a class="ecp-link" href="{{ $crmHubUrl('0-2',$candidate->hubspot_id) }}" target="_blank" rel="noopener noreferrer">Abrir ↗</a>@endif</p>@endforeach</div>@endif
-    <p class="ecp-note ecp-spaced">A situação comercial acompanha a etapa do negócio confirmado pelo gestor, sem registrar aceite formal. Associações automáticas não confirmadas continuam baseadas nos anexos. @if(!$crmDeal && !$crmNone309)Confira qual negócio corresponde ao documento antes de confirmar.@endif</p>
+    <p class="ecp-note ecp-spaced">{{-- EC_INDIVIDUAL_DECISION_V3018 --}}A etapa do negócio fornece uma indicação automática. Uma decisão individual registrada na proposta prevalece. O vínculo não comprova o aceite de todos os documentos anexados. @if(!$crmDeal && !$crmNone309)Confira qual negócio corresponde ao documento antes de confirmar.@endif</p>
     @if($crmManager && $histInfo)
         <details class="ecp-disclosure ecp-spaced" @if((!$crmDeal && !$crmNone309) || $errors->has('deal_external_id') || $errors->has('company_external_id')) open @endif>
             <summary>{{ $crmDeal ? 'Corrigir vínculo comercial' : 'Confirmar empresa e negócio' }}</summary>

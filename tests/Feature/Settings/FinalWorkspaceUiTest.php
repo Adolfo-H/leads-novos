@@ -18,43 +18,6 @@ beforeEach(function () {
     Http::preventStrayRequests();
 });
 
-it('renders the compact commercial workspace without distributing leads', function () {
-    $this->actingAs(finalWorkspaceManager())
-        ->get(route('leads.management'))
-        ->assertSuccessful()
-        ->assertSee('ecgm-page', false)
-        ->assertSee('Distribuição da carteira')
-        ->assertSee('Balancear novos leads')
-        ->assertSee('Gestores e vendedores')
-        ->assertDontSee('ec-intelligence-card', false);
-
-    Queue::assertNothingPushed();
-    Http::assertNothingSent();
-});
-
-it('keeps sellers out of commercial management', function () {
-    $seller = User::factory()->create(['email_verified_at' => now()]);
-    $seller->forceFill(['commercial_role' => User::ROLE_SELLER])->save();
-
-    $this->actingAs($seller)
-        ->get(route('leads.management'))
-        ->assertForbidden();
-});
-
-it('selects and clears distribution participants without changing their roles', function () {
-    $user = finalWorkspaceManager();
-
-    Livewire::actingAs($user)
-        ->test('pages::leads.management')
-        ->call('selectAllDistributionSellers')
-        ->assertSet('distributionSellerIds', [$user->id])
-        ->call('clearDistributionSellers')
-        ->assertSet('distributionSellerIds', []);
-
-    expect($user->refresh()->commercial_role)
-        ->toBe(User::ROLE_MANAGER);
-});
-
 it('renders profile data with the original profile controls', function () {
     $user = finalWorkspaceManager();
 

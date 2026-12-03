@@ -29,40 +29,6 @@ function assignSecurityCompany(
         ]);
 }
 
-it('revalidates manager access before management actions', function () {
-    $manager =
-        User::factory()
-            ->create([
-                'commercial_role' => User::ROLE_MANAGER,
-            ]);
-
-    $component =
-        Livewire::actingAs(
-            $manager
-        )->test(
-            'pages::leads.management'
-        );
-
-    /*
-     * Simula o usuário perdendo o
-     * perfil enquanto a página está
-     * aberta no navegador.
-     */
-    $manager
-        ->forceFill([
-            'commercial_role' => User::ROLE_SELLER,
-        ])
-        ->save();
-
-    $component
-        ->call(
-            'clearDistributionSellers'
-        )
-        ->assertStatus(
-            403
-        );
-});
-
 it('allows an assigned seller to open the dossier', function () {
     $seller =
         User::factory()

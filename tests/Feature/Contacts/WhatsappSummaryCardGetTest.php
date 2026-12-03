@@ -88,7 +88,9 @@ it('aplica de verdade os filtros GET usados pelos quatro indicadores', function 
     $this->get(route('contacts.whatsapp', ['situacao' => 'yes', 'porPagina' => 20]))
         ->assertOk()->assertSee('1 números com os filtros atuais');
     $this->get(route('contacts.whatsapp', ['situacao' => 'unknown', 'porPagina' => 20]))
-        ->assertOk()->assertSee('2 números com os filtros atuais');
+        ->assertOk()->assertSee('1 números com os filtros atuais');
+    $this->get(route('contacts.whatsapp', ['situacao' => 'no', 'porPagina' => 20]))
+        ->assertOk()->assertSee('1 números com os filtros atuais');
     $this->get(route('contacts.whatsapp', ['consulta' => 'consulted', 'porPagina' => 20]))
         ->assertOk()->assertSee('1 números com os filtros atuais');
     $this->get(route('contacts.whatsapp', ['tipo' => 'all', 'situacao' => 'all',

@@ -1,3 +1,4 @@
+{{-- EC_DETAIL_LAYOUT_V3022 --}}
 {{-- EC_EXCLUSIVE_NO_HUBSPOT_V3014 --}}
 @php
     $histInfo = app(\App\Services\Proposals\HistoricalProposalReadModel::class)->details((int)$histProposal->id);
@@ -5,6 +6,15 @@
     $histSvc = \App\Services\Proposals\HistoricalProposalReadModel::labels($histInfo?->services ?? $histProposal->service_codes);
     $histEvidence = json_decode($histInfo?->evidence ?? '{}',true) ?: [];
     $reviewV24 = ($histEvidence['review_v24']['version'] ?? null) === 24 ? $histEvidence['review_v24'] : (($histEvidence['review_v23']['version'] ?? null) === 23 ? $histEvidence['review_v23'] : (($histEvidence['review_v22']['version'] ?? null) === 22 ? $histEvidence['review_v22'] : (($histEvidence['review_v21']['version'] ?? null) === 21 ? $histEvidence['review_v21'] : (($histEvidence['review_v20']['version'] ?? null) === 20 ? $histEvidence['review_v20'] : (($histEvidence['review_v19']['version'] ?? null) === 19 ? $histEvidence['review_v19'] : (($histEvidence['review_v18']['version'] ?? null) === 18 ? $histEvidence['review_v18'] : (($histEvidence['review_v17']['version'] ?? null) === 17 ? $histEvidence['review_v17'] : (($histEvidence['review_v16']['version'] ?? null) === 16 ? $histEvidence['review_v16'] : (($histEvidence['review_v15']['version'] ?? null) === 15 ? $histEvidence['review_v15'] : (($histEvidence['review_v14']['version'] ?? null) === 14 ? $histEvidence['review_v14'] : []))))))))));
+    // EC_DOCUMENT_REVIEW_V3015 — revisão documental precede a extração automática.
+    $documentReviewV3015 = $histEvidence['document_review_v3015'] ?? [];
+    if (($documentReviewV3015['version'] ?? null) === 3015) {
+        if (is_array($documentReviewV3015['display'] ?? null)) {
+            $reviewV24 = $documentReviewV3015['display'];
+        } elseif ($reviewV24 && !empty($documentReviewV3015['issued_on'])) {
+            $reviewV24['issued_on'] = $documentReviewV3015['issued_on'];
+        }
+    }
     $finance = $histEvidence['finance_v2'] ?? [];
     $reviewV13 = $histEvidence['review_v13'] ?? [];
     $priceV13 = $reviewV13['price'] ?? [];
@@ -83,22 +93,147 @@
     if ($useV13Price && isset($priceV13['monthly'])) { $monthlyText = \App\Services\Proposals\HistoricalProposalReadModel::money($priceV13['monthly']); }
     if ($useV13Price && isset($priceV13['one_time'])) { $onceText = \App\Services\Proposals\HistoricalProposalReadModel::money($priceV13['one_time']); }
 
+    // EC_DOCUMENT_REVIEW_V3016: correção documental pontual, não altera o vínculo CRM.
+    $documentReviewV3016 = $histEvidence['document_review_v3016'] ?? [];
+    $responsibilityV3016 = [];
+    if (($documentReviewV3016['version'] ?? null) === 3016) {
+        $responsibilityV3016 = $documentReviewV3016['responsibility'] ?? [];
+        if ($reviewV24) {
+            $reviewV24 = array_replace($reviewV24, [
+                'setup_amount' => $documentReviewV3016['implantation']['amount'],
+                'setup_mode' => $documentReviewV3016['implantation']['mode'] === 'conditional' ? 'conditional' : 'not_informed',
+                'setup_note' => $documentReviewV3016['implantation']['note'],
+            ]);
+            unset($reviewV24['setup_summary']);
+            if (!empty($responsibilityV3016['name'])) {
+                $reviewV24['signer'] = $responsibilityV3016['name'];
+                $reviewV24['responsible_email'] = $responsibilityV3016['email'];
+                $reviewV24['source_verification'] = trim(($reviewV24['source_verification'] ?? '').' '.$responsibilityV3016['note'].' '.$responsibilityV3016['source']);
+            }
+        }
+    }
+
+    // EC_DOCUMENT_REVIEW_V3021 — evidência dos originais, sem recálculo.
+    $documentReviewV3021 = $histEvidence['document_review_v3021'] ?? [];
+    if (($documentReviewV3021['version'] ?? null) === 3021) {
+        $implantationV306 = array_replace($implantationV306 ?? [], $documentReviewV3021['implantation'], ['version'=>306]);
+        $implantation = $documentReviewV3021['implantation']['amount'];
+        $conditionalImplantation = $documentReviewV3021['implantation']['mode'] === 'conditional';
+        $finance['implantation_amount'] = $implantation;
+        $finance['implantation_mode'] = $documentReviewV3021['implantation']['mode'];
+        $finance['base_quantity'] = $documentReviewV3021['base_quantity'];
+        $finance['annual_quantity'] = $documentReviewV3021['annual_quantity'];
+        if ($reviewV24) {
+            $reviewV24['signer'] = $documentReviewV3021['name'];
+            $reviewV24['responsible_email'] = $documentReviewV3021['email'];
+            $reviewV24['base_quantity'] = $documentReviewV3021['base_quantity'];
+            $reviewV24['setup_amount'] = $implantation;
+            $reviewV24['setup_mode'] = $conditionalImplantation ? 'conditional' : 'stated';
+            $reviewV24['setup_note'] = $documentReviewV3021['implantation']['note'];
+            unset($reviewV24['setup_summary']);
+        }
+        $signatureV13['name'] = $documentReviewV3021['name'];
+        $signatureV13['email'] = $documentReviewV3021['email'];
+        $responsibilityV3016 = [];
+        $conditions['pagamento'] = $documentReviewV3021['payment'];
+        $conditions['validade'] = '30 dias a partir da emissão';
+        if ($reviewV24) {
+            $reviewV24['source_verification'] = trim(($reviewV24['source_verification'] ?? '').' '.$documentReviewV3021['detail_note']);
+        }
+    }
+
+    // EC_DOCUMENT_REVIEW_V3024 — valores e condições do documento conferido.
+    $documentReviewV3024 = $histEvidence['document_review_v3024'] ?? [];
+    if (!is_array($documentReviewV3024) || ($documentReviewV3024['version'] ?? null) !== 3024) { $documentReviewV3024 = []; }
+    if ($documentReviewV3024) {
+        $dr3024 = $documentReviewV3024;
+        $implantation = $dr3024['implantation']['amount'];
+        $conditionalImplantation = $dr3024['implantation']['mode'] === 'conditional';
+        $implantationV306 = array_replace($implantationV306 ?? [], $dr3024['implantation'], ['version'=>306]);
+        unset($implantationV306['cover_number'], $implantationV306['filename_number']);
+        $finance['implantation_amount'] = $implantation;
+        $finance['implantation_mode'] = $dr3024['implantation']['mode'];
+        $finance['implantation_state'] = $dr3024['implantation']['state'];
+        $finance['base_quantity'] = $dr3024['base_quantity'];
+        $finance['annual_quantity'] = $dr3024['annual_quantity'];
+        $finance['monthly_state'] = 'identified';
+        $monthly = $dr3024['monthly'];
+        $monthlyText = \App\Services\Proposals\HistoricalProposalReadModel::money($monthly);
+        $docConditions3024 = array_filter([
+            'Teste'=>$dr3024['trial'], 'Pagamento'=>$dr3024['payment'],
+            'Tributos'=>$dr3024['net'] ? 'Valor líquido; tributos à parte.' : null,
+            'Volume anual informado'=>$dr3024['annual_quantity'] !== null ? number_format((int)$dr3024['annual_quantity'],0,',','.') : null,
+        ], static fn($v) => $v !== null && $v !== '');
+        // A revisão anterior permanece íntegra em evidence. A projeção é documental, não um aceite.
+        $reviewV24 = [
+            'version'=>3024, 'kind'=>'condicoes', 'principal_label'=>$dr3024['monthly_label'],
+            'principal'=>$monthly, 'monthly_summary'=>$monthly,
+            'setup_mode'=>match($dr3024['implantation']['mode']) {'conditional'=>'conditional','by_modality'=>'by_modality','not_stated'=>'not_informed',default=>'stated'},
+            'setup_amount'=>$implantation, 'setup_note'=>$dr3024['implantation']['note'],
+            'base_label'=>'Base mensal de documentos', 'base_quantity'=>$dr3024['base_quantity'],
+            'client'=>$dr3024['client'], 'contact'=>$dr3024['contact'], 'signer'=>$dr3024['signer'], 'responsible_email'=>$dr3024['responsible_email'],
+            'filename_number'=>$dr3024['filename_number'], 'cover_number'=>$dr3024['cover_number'], 'issued_on'=>$dr3024['issued_on'],
+            'scope'=>$dr3024['scope'], 'filename'=>$dr3024['file'], 'sha256'=>$dr3024['sha256'],
+            'scenarios'=>$dr3024['scenarios'], 'conditions'=>$docConditions3024,
+            'source_verification'=>$dr3024['implantation']['source'], 'notes'=>$dr3024['notes'],
+            'document_group'=>in_array($dr3024['group'], ['lar267','stc396'],true) ? $dr3024['group'] : null,
+        ];
+        $histSvc = $dr3024['services'];
+        $servicesText = $dr3024['scope'];
+        $pointOnly = false;
+        $percentV10 = false;
+        $bundle = false;
+        $displayDeclaredV11 = false;
+        $quoteConflictV11 = false;
+        $preFixed = $dr3024['monthly_label'] === 'Estimativa pré-fixada' || $dr3024['monthly_label'] === 'Mensalidade pré-fixada';
+        $once = in_array($dr3024['implantation']['mode'], ['conditional','by_modality','not_stated'],true) ? null : $implantation;
+        $onceText = $once !== null ? \App\Services\Proposals\HistoricalProposalReadModel::money($once) : 'Não se aplica / consultar condições';
+        $issueTextV13 = \App\Services\Proposals\HistoricalProposalReadModel::date($dr3024['issued_on']);
+        if ($dr3024['issue_conflict']) { $issueTextV13 .= ' (capa; rodapé 25/03/2025)'; }
+        if ($dr3024['payment'] !== null) { $conditions['pagamento'] = $dr3024['payment']; }
+        if ($dr3024['trial'] !== null) { $conditions['teste'] = $dr3024['trial']; }
+    }
+
 @endphp
-@include('proposals.commercial-evidence-v30',['attachmentProposalId'=>$histProposal->id])
+{{-- EC_INDIVIDUAL_DECISION_V3018 --}}
 @include('proposals.historical.styles-v2')
-<div class="ecp-history">
+@include('proposals.detail-styles-v3022')
+<div class="ecp-history ecp-detail-v3022" data-proposal-detail-v3022="historical">
     <div class="ecp-detail-top">
-        <div>
+        <div class="ecpd-heading">
             <a class="ecp-link" href="{{ url('/propostas') }}">← Todas as propostas</a>
             <div class="ecp-detail-title">{{ str_replace('_',' ',(string)$title) }}</div>
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="ecp-chip {{ $effectiveV30 === 'no_hubspot' ? '' : ($formal || $crmAccepted ? 'ecp-chip-accepted' : 'ecp-chip-sent') }}">@if($effectiveV30 === 'no_hubspot')Sem negócio no HubSpot@else{{ $formal ? 'Aceita formalmente' : ($crmAccepted ? 'Aceita' : ($priorCrmV29 ? 'Aceite anterior · conferir anexo' : (\App\Services\Proposals\ProposalCommercialStatusV30::LABELS[$effectiveV30] ?? $effectiveV30))) }}@endif</span><span class="ecp-sub">{{ $reviewV24['client'] ?? $identity['client_legal_name'] ?? $histProposal->client_name }} @if(!empty($implantationV306['cover_number'])) · EC {{ $implantationV306['cover_number'] }} @elseif($reviewV24) · {{ $reviewV24['cover_number'] === 'Não informado' ? 'Sem numeração na capa' : 'EC '.$reviewV24['cover_number'] }} @elseif(!empty($numberV10['document_number'])) · EC {{ $numberV10['document_number'] }} @elseif($histInfo?->historic_number) · EC {{ $histInfo->historic_year }} / {{ $histInfo->historic_number }} @endif</span></div>
+            <div class="ecpd-meta">@include('proposals.detail-status-v3022',['detailState3022'=>$effectiveV30,'detailLabel3022'=>($effectiveV30 === 'accepted' && $formal ? 'Aceita formalmente' : ($priorCrmV29 ? 'Aceite anterior · conferir anexo' : (\App\Services\Proposals\ProposalCommercialStatusV30::LABELS[$effectiveV30] ?? $effectiveV30)))])<span class="ecpd-origin">Importada</span><span class="ecp-sub">{{ $reviewV24['client'] ?? $identity['client_legal_name'] ?? $histProposal->client_name }} @if(!empty($implantationV306['cover_number'])) · EC {{ $implantationV306['cover_number'] }} @elseif($reviewV24) · {{ $reviewV24['cover_number'] === 'Não informado' ? 'Sem numeração na capa' : 'EC '.$reviewV24['cover_number'] }} @elseif(!empty($numberV10['document_number'])) · EC {{ $numberV10['document_number'] }} @elseif($histInfo?->historic_number) · EC {{ $histInfo->historic_year }} / {{ $histInfo->historic_number }} @endif</span></div>
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <div class="ecpd-actions">
             @if($histDocs->first())<a class="ecp-btn ecp-btn-primary" href="{{ route('proposals.document',[$histProposal,$histDocs->first()->id]) }}">Baixar documento original</a>@endif
         </div>
     </div>
+    @include('proposals.detail-nav-v3022')
+    <div class="ecpd-body">
+        <div class="ecpd-main" id="ec-detail-overview">
+    {{-- EC_DOCUMENT_REVIEW_V3017: dados de referência do documento histórico, sem repricing. --}}
+    @if(($histEvidence['document_review_v3017']['version'] ?? null) === 3017)
+        <div class="ecp-note ecp-spaced"><strong>Referência documental:</strong> {{ $histEvidence['document_review_v3017']['detail_note'] }}</div>
+    @endif
+    @if(($documentReviewV3021['version'] ?? null) === 3021)
+        <div class="ecp-note ecp-spaced"><strong>Conferência documental:</strong> {{ $documentReviewV3021['detail_note'] }}</div>
+    @endif
+    @if($documentReviewV3024)
+        <div class="ecp-note ecp-spaced" data-document-review-v3024><strong>Conferência documental:</strong> {{ $documentReviewV3024['implantation']['note'] }} <span class="ecp-sub">{{ $documentReviewV3024['implantation']['source'] }} · valores históricos, sem alterar aceite ou vínculo.</span></div>
+    @endif
     @if($reviewV24)
         @include('proposals.historical.review-detail-v24')
+        @if($documentReviewV3024 && !empty($documentReviewV3024['price_bands']))
+            <section class="ecp-panel" data-document-bands-v3024>
+                <div class="ecp-head"><div><h2>Faixas históricas de mensalidade</h2><p class="ecp-sub">Valores declarados no documento original, sem recálculo pela tabela vigente.</p></div></div>
+                <div class="ecp-scroll"><table class="ecp-table"><thead><tr><th>Faixa</th><th>Fixo</th><th>Por NF excedente</th><th>Quantidade</th><th>Valor declarado</th></tr></thead><tbody>
+                @foreach($documentReviewV3024['price_bands'] as $band3024)
+                    <tr><td>{{ number_format($band3024['min'],0,',','.') }} a {{ $band3024['max'] === null ? 'sem limite' : number_format($band3024['max'],0,',','.') }}</td><td>{{ $band3024['fixed'] === null ? '—' : \App\Services\Proposals\HistoricalProposalReadModel::money($band3024['fixed']) }}</td><td>{{ $band3024['rate'] === null ? '—' : \App\Services\Proposals\HistoricalProposalReadModel::money($band3024['rate']) }}</td><td>{{ $band3024['quantity'] === null ? '—' : number_format($band3024['quantity'],0,',','.') }}</td><td>{{ $band3024['amount'] === null ? '—' : \App\Services\Proposals\HistoricalProposalReadModel::money($band3024['amount']) }}</td></tr>
+                @endforeach
+                </tbody></table></div>
+            </section>
+        @endif
     @else
     @if($packageV12)
         @include('proposals.historical.billing-summary-v12')
@@ -138,7 +273,7 @@
     @endif
     @if(!empty($numberV10['number_warning']))<div class="ecp-note ecp-warning">Número da capa: EC {{ $numberV10['number_warning']['document_number'] }} · número no arquivo: EC {{ $numberV10['number_warning']['filename_number'] }}. Original preservado, sem renumerar ou mesclar propostas.</div>@endif
     @if(!empty($reviewV13['warnings']))<details class="ecp-disclosure ecp-spaced"><summary>Conferência documental · {{ count($reviewV13['warnings']) }} observação(ões)</summary><div style="padding:8px 16px">@foreach($reviewV13['warnings'] as $warning)<p class="ecp-sub">{{ $warning }}</p>@endforeach</div></details>@endif
-    <section class="ecp-panel">
+    <section class="ecp-panel" id="ec-detail-info">
         <div class="ecp-head"><div><h2>Informações da proposta</h2><p class="ecp-sub">Identificação comercial e emissão</p></div></div>
         <dl class="ecp-facts">
             @foreach([
@@ -148,8 +283,8 @@
               'Contato do cliente'=>$identity['recipient_name'] ?? $histProposal->client_contact ?? 'Não identificado',
               'Número histórico'=>!empty($numberV10['document_number']) ? ('EC '.$numberV10['document_number'].' · conforme capa') : ($histInfo?->historic_number ? ('EC '.$histInfo->historic_year.' / '.$histInfo->historic_number) : 'Não identificado'),
               'Emissão'=>$issueTextV13,
-              'Responsável pela proposta'=>$signatureV13['name'] ?? (!empty($reviewV13['suspect_customer_name']) ? 'A confirmar (nome anterior coincide com cliente)' : ($histInfo?->responsible_name ?: ($identity['responsible_name'] ?? ($histProposal->sales_responsible ?: 'Não identificado')))),
-              'E-mail do responsável'=>$signatureV13['email'] ?? ($histInfo?->responsible_email ?: ($identity['responsible_email'] ?? 'Não identificado')),
+              'Responsável pela proposta'=>$responsibilityV3016['name'] ?? $signatureV13['name'] ?? (!empty($reviewV13['suspect_customer_name']) ? 'A confirmar (nome anterior coincide com cliente)' : ($histInfo?->responsible_name ?: ($identity['responsible_name'] ?? ($histProposal->sales_responsible ?: 'Não identificado')))),
+              'E-mail do responsável'=>$responsibilityV3016['email'] ?? $signatureV13['email'] ?? ($histInfo?->responsible_email ?: ($identity['responsible_email'] ?? 'Não identificado')),
               'Serviços'=>$servicesText ?: 'Não identificado',
               'E-mail do destinatário indicado'=>$histInfo?->recipient_email ?: ($identity['recipient_email'] ?? ($histProposal->client_email ?: 'Não identificado')),
               'Valor pontual adicional'=>$packageV12 ? \App\Services\Proposals\HistoricalProposalReadModel::money($billingV12['retroactive'] ?? $billingV12['historical_import'] ?? null) : (!$pointOnly && $once !== null && ($implantation === null || $once != $implantation) ? $onceText : 'Não identificado / não se aplica'),
@@ -158,9 +293,12 @@
                 <div><dt>{{ $label }}</dt><dd>{{ $value }}</dd></div>
             @endforeach
         </dl>
-        <p class="ecp-note ecp-spaced">Contato e destinatário: capa da proposta. Responsável comercial: assinatura ou bloco comercial final. Volumes: base informada no documento. O destinatário indicado não comprova envio efetivo.</p>
+        @if(!empty($responsibilityV3016['name']))
+            <p class="ecp-note ecp-spaced"><strong>Origem do responsável:</strong> {{ $responsibilityV3016['note'] }} {{ $responsibilityV3016['source'] }} <a class="ecp-link" href="{{ $responsibilityV3016['url'] }}" target="_blank" rel="noopener noreferrer">Consultar evidência original ↗</a></p>
+        @endif
+        <p class="ecp-note ecp-spaced">Contato e destinatário: capa da proposta. @if(!empty($responsibilityV3016['name']))Responsável comercial: identificado pela evidência documental indicada, sem presumir assinatura nominal no PDF.@else Responsável comercial: assinatura ou bloco comercial final.@endif Volumes: base informada no documento. O destinatário indicado não comprova envio efetivo.</p>
     </section>
-    <section class="ecp-panel">
+    <section class="ecp-panel" id="ec-detail-calc">
         <div class="ecp-head"><div><h2>Memória de cálculo</h2><p class="ecp-sub">Valores extraídos do documento original. A tabela atual não foi aplicada.</p></div></div>
         @if($packageV12)
             @include('proposals.historical.billing-memory-v12')
@@ -216,7 +354,7 @@
         @elseif(!empty($finance['tax_conflict']))<p class="ecp-note ecp-spaced">Composições tributárias divergentes. Consulte o original.</p>@endif
         @endif
     </section>
-    <section class="ecp-panel">
+    <section class="ecp-panel" id="ec-detail-terms">
         <div class="ecp-head"><h2>Condições comerciais</h2></div>
         <dl class="ecp-facts">
             @foreach(['validade'=>'Validade','teste'=>'Período de teste','pagamento'=>'Pagamento','faturamento'=>'Faturamento','prazo'=>'Prazo de execução','periodo_consultado'=>'Período consultado','implantacao_condicional'=>'Condição da implantação','dependencia'=>'Dependência','condicao'=>'Condição essencial'] as $key=>$label)
@@ -227,13 +365,20 @@
         @if(!empty($conditions['observacoes']))<div class="ecp-note ecp-spaced"><h3 style="margin-bottom:5px">Observações comerciais</h3>{{ $conditions['observacoes'] }}</div>@endif
     </section>
     @endif {{-- revisão documental V16; demais propostas usam o fluxo V13 --}}
-    @include('proposals.historical.crm-v4')
-    <section class="ecp-panel">
-        <div class="ecp-head"><h2>Documentos originais</h2></div>
+    <section class="ecp-panel" id="ec-detail-docs">
+        <div class="ecp-head"><h2>Documentos e versões</h2><span class="ecp-sub">Documentos originais · registro importado</span></div>
         @forelse($histDocs as $doc)
             <div class="ecp-doc"><div class="ecp-doc-name">{{ $doc->original_name }}<span class="ecp-sub">{{ str_ends_with(strtolower($doc->original_name),'.pdf') ? 'PDF' : 'Word' }} · {{ number_format((float)$doc->bytes / 1024,0,',','.') }} KB</span></div><a class="ecp-btn" href="{{ route('proposals.document',[$histProposal,$doc->id]) }}">Baixar documento</a></div>
         @empty<p class="ecp-note">Nenhum documento original localizado.</p>@endforelse
     </section>
+        </div>
+        <aside class="ecpd-side" aria-label="Vínculo e andamentos da proposta">
+            <div class="ecpd-crm-group" id="ec-detail-crm">
+                @include('proposals.historical.crm-v4')
+                @include('proposals.commercial-evidence-v30',['attachmentProposalId'=>$histProposal->id])
+            </div>
+            @include('proposals.individual-decision-v3018',['individualProposal3018'=>$histProposal])
+            @include('proposals.activity-history-v305',['versionsV304'=>collect([$histProposal]),'proposal'=>$histProposal,'namesV304'=>$serviceNames,'portal'=>(string) config('services.hubspot.portal_id', '')])
     <details class="ecp-disclosure"><summary>Histórico auditável do cadastro</summary><div style="padding:0 16px 16px">
         @foreach($histProposal->events as $event)<p class="ecp-sub">{{ $event->event }} · {{ $event->created_at?->timezone('America/Sao_Paulo')->format('d/m/Y H:i') }} @if($event->actor_id)· Usuário #{{ $event->actor_id }}@endif</p>@endforeach
     </div></details>
@@ -249,4 +394,6 @@
             @if($histInfo?->calculation)<pre class="ecp-raw">{{ $histInfo->calculation }}</pre>@else<p class="ecp-sub">Sem trecho extraído.</p>@endif
         </div>
     </details>
+        </aside>
+    </div>
 </div>

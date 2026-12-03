@@ -19,7 +19,6 @@
     };
 
     $destination = match (true) {
-        request()->routeIs('leads.management') => 'leads.index',
         request()->routeIs('contacts.*') && $workspace => 'contacts.index',
         $workspace => 'companies.index',
         default => 'leads.index',
@@ -36,9 +35,6 @@
     method="GET"
     action="{{ route($destination) }}"
     data-ec-global-search="{{ $mobile ? 'mobile' : 'desktop' }}"
-    @if (! $mobile && request()->routeIs('leads.management'))
-        data-ecmg-topbar-search="v255"
-    @endif
     @if (! $mobile && request()->routeIs('companies.index'))
         data-eccl-topbar-search="v261"
     @endif
@@ -62,9 +58,7 @@
         placeholder="Buscar empresas, CNPJ..."
     >
 
-    @unless (request()->routeIs('leads.management', 'prospecting.*', 'contacts.whatsapp'))
-        @unless (request()->routeIs('leads.management', 'prospecting.*'))
-            <kbd aria-hidden="true">Enter</kbd>
-        @endunless
+    @unless (request()->routeIs('prospecting.*', 'contacts.whatsapp'))
+        <kbd aria-hidden="true">Enter</kbd>
     @endunless
 </form>

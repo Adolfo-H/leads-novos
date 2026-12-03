@@ -19,7 +19,7 @@ it('shows the reorganized menu to managers', function () {
         ->assertSuccessful()
         ->assertSee('Dashboard')
         ->assertSee('Leads')
-        ->assertSee('Gestão Comercial')
+        ->assertDontSee('Gestão Comercial')
         ->assertSee('Motor de Prospecção')
         ->assertSee('Empresas')
         ->assertSee('Importações');

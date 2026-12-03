@@ -21,9 +21,12 @@ use App\Http\Controllers\HubSpotWebhookController;
 use App\Http\Controllers\ProposalCrmDecisionV309Controller;
 use App\Http\Controllers\ProposalDealLinkV305Controller;
 use App\Http\Controllers\ProposalExtrasV28Controller;
+use App\Http\Controllers\ProposalIndividualDecisionV3018Controller;
 use App\Http\Controllers\ProposalListActionsV308Controller;
 use App\Http\Controllers\WhatsappOperationsHttpController;
 use App\Http\Controllers\WhatsappPairHttpController;
+use App\Http\Controllers\WhatsappPublicApprovalHttpController;
+use App\Http\Controllers\WhatsappPublicSearchHttpController;
 use App\Http\Controllers\WhatsappVerificationController;
 use App\Http\Middleware\RedirectLegacyCampaignWizard;
 use Illuminate\Support\Facades\Route;
@@ -68,6 +71,14 @@ Route::middleware(['auth', 'verified', 'commercial.workspace'])->group(function 
     Route::livewire('/contatos/verificacao-whatsapp', 'pages::contacts.whatsapp')
         ->middleware('commercial.manager')
         ->name('contacts.whatsapp');
+    // EC_WA_PUBLIC_SEARCH_HTTP_V2: independent of Livewire transport.
+    Route::post('/contatos/verificacao-whatsapp/pesquisar-empresa', WhatsappPublicSearchHttpController::class)
+        ->middleware(['commercial.manager', 'throttle:10,1'])
+        ->name('contacts.whatsapp.public-search-http-v2');
+    // EC_WA_SELECTION_HTTP_V3: save selected public phones via authenticated POST.
+    Route::post('/contatos/verificacao-whatsapp/aprovar-telefones-publicos', WhatsappPublicApprovalHttpController::class)
+        ->middleware(['commercial.manager', 'throttle:20,1'])
+        ->name('contacts.whatsapp.public-approval-http-v3');
     // EC_WA_OPERATIONS_HTTP_V1: consultas, cancelamento e revisao sem Livewire.
     Route::post('/contatos/verificacao-whatsapp/operacoes-http-v1', WhatsappOperationsHttpController::class)
         ->middleware(['commercial.manager', 'throttle:20,1'])
@@ -175,15 +186,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
         '/leads',
         'pages::leads.index'
     )->name('leads.index');
-
-    Route::livewire(
-        '/leads/gestao',
-        'pages::leads.management'
-    )
-        ->middleware(
-            'commercial.manager'
-        )
-        ->name('leads.management');
 
     Route::livewire(
         '/empresas',
@@ -332,6 +334,8 @@ Route::middleware(['auth', 'verified', 'commercial.workspace'])->group(function 
     Route::post('/propostas/{proposal}/situacao', [EcProposalsController::class, 'changeStatus'])->whereNumber('proposal')->name('proposals.status');
     Route::post('/propostas/{proposal}/vincular-negocio', [ProposalDealLinkV305Controller::class, 'link'])->whereNumber('proposal')->middleware('throttle:20,1')->name('proposals.deal-link-v305');
     // EC_CRM_DECISION_V309
+    // EC_INDIVIDUAL_DECISION_V3018
+    Route::post('/propostas/{proposal}/situacao-individual', [ProposalIndividualDecisionV3018Controller::class, 'store'])->whereNumber('proposal')->middleware(['commercial.manager', 'throttle:30,1'])->name('proposals.individual-status-v3018');
     Route::post('/propostas/{proposal}/sem-negocio-hubspot', [ProposalCrmDecisionV309Controller::class, 'none'])->whereNumber('proposal')->middleware('throttle:20,1')->name('proposals.crm-none-v309');
     // EC_PROPOSAL_LIST_ACTIONS_V308
     Route::post('/propostas/{proposal}/arquivar', [ProposalListActionsV308Controller::class, 'archive'])->whereNumber('proposal')->middleware('throttle:30,1')->name('proposals.list-archive-v308');

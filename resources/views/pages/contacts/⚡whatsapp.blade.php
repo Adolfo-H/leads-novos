@@ -93,6 +93,13 @@ new class extends Component
         if (is_string($selected) && preg_match('/^[1-9][0-9]{0,10}$/D', $selected) === 1) {
             $this->selectedId = (int) $selected;
         }
+
+        // EC_WA_PUBLIC_SEARCH_HTTP_V2: GET only restores the existing search; it never queues another job.
+        $companySearch = request()->query('wa_empresa');
+        if (is_string($companySearch) && mb_strlen(trim($companySearch)) >= 3 && mb_strlen($companySearch) <= 150) {
+            $this->publicQuickNameV88 = trim($companySearch);
+            $this->publicQuickSearchKeyV88 = app(\App\Services\Contacts\WhatsappCompanyQuickResearch::class)->keyFor($this->publicQuickNameV88);
+        }
     }
 
 
@@ -787,7 +794,7 @@ new class extends Component
             && $evidence === 'legacy_manual' && $verifiedBy !== null;
     };
     // EC_WA_WEB_RESULT_V1: o status da tela representa o resultado real da consulta.
-    // NAO escreve uma confirmacao humana e NAO trata 'inconclusive' como 'not_found'.
+    // EC_WA_OPERATIONAL_NEGATIVE_V3: triagem negativa visual; resultado técnico preservado.
     $statusLabel = static function (string $status, ?string $evidence = null, mixed $verifiedBy = null) use ($hasManualConfirmation): string {
         if ($status === 'yes' && $evidence === 'web_found_unofficial') {
             return 'Tem WhatsApp · robô';
@@ -822,8 +829,8 @@ new class extends Component
         if ($status === 'unknown' && $result === 'not_found') {
             return ['css' => 'no', 'label' => 'Não possui WhatsApp · robô', 'source' => 'web_not_found'];
         }
-        if ($status === 'unknown' && $result === 'inconclusive') {
-            return ['css' => 'unknown', 'label' => 'Consulta inconclusiva', 'source' => 'inconclusive'];
+        if ($status === 'unknown' && $result === 'inconclusive' && in_array($phone->kind ?? '', ['mobile', 'landline'], true)) {
+            return ['css' => 'no', 'label' => 'Não tem WhatsApp', 'source' => 'inconclusive'];
         }
         if ($status === 'unknown' && $result === 'error') {
             return ['css' => 'unknown', 'label' => 'Falha na consulta', 'source' => 'error'];
@@ -869,7 +876,32 @@ new class extends Component
 </style>
 <div class="wpr wpr-v2 wpr-v3 wpr-v7 wpr-v8 wa12" wire:poll.30s data-test="whatsapp-phone-registry-v1" data-ec-whatsapp-design="v2" data-test-v12="central-por-tarefas"
     {{-- EC_WA_PAIR_HTTP_V1: ao voltar do POST, mostrar a aba do QR. --}}
-    x-data="{ tab: window.location.hash === '#wa12-operation' || new URLSearchParams(window.location.search).get('aba') === 'operation' ? 'operation' : window.location.hash === '#wa11-empresa' ? 'company' : 'numbers' }"
+    {{-- EC_WA_TAB_URL_V20261201: keep the selected tab on Livewire morph/reload. --}}
+    x-data="{
+        tab: 'numbers',
+        init() { this.tab = this.readTab(); },
+        readTab() {
+            const hash = window.location.hash;
+            if (['#wa12-company', '#wa11-empresa'].includes(hash)) return 'company';
+            if (['#wa12-operation', '#wa16-review'].includes(hash)) return 'operation';
+            if (['#wa12-numbers', '#wa8-lista'].includes(hash)) return 'numbers';
+            const requested = new URLSearchParams(window.location.search).get('aba');
+            return ['numbers', 'company', 'operation'].includes(requested) ? requested : 'numbers';
+        },
+        selectTab(next) {
+            if (!['numbers', 'company', 'operation'].includes(next)) return;
+            this.tab = next;
+            const url = new URL(window.location.href);
+            url.searchParams.set('aba', next);
+            url.hash = next === 'company' ? '#wa12-company' : (next === 'operation' ? '#wa12-operation' : '#wa8-lista');
+            if (url.href !== window.location.href) {
+                window.history.replaceState(window.history.state, '', url.href);
+            }
+        }
+    }"
+    x-on:hashchange.window="tab = readTab()"
+    x-on:popstate.window="tab = readTab()"
+    x-on:wa12-show-numbers.window="selectTab('numbers')"
 >
     @include('contacts.whatsapp-registry-styles')
     @include('contacts.whatsapp-registry-light-theme')
@@ -882,7 +914,7 @@ new class extends Component
     @include('contacts.whatsapp-verification-tabs-styles') {{-- EC_WA_VISUAL_V12 --}}
     <header class="wpr-heading">
         <div>
-            <p class="wpr-kicker">RELACIONAMENTO <span> / </span> VERIFICAÇÃO WHATSAPP</p>
+            <p class="wpr-kicker">VERIFICAÇÃO WHATSAPP</p>
             <h1>Verificação WhatsApp</h1>
             <p>Uma central para consultar, confirmar e acompanhar os telefones dos seus contatos.</p>
         </div>
@@ -910,7 +942,7 @@ new class extends Component
             <strong>Lista completa de números</strong>
             <small>Selecione um telefone da sua base para conferir o status e ver os contatos vinculados.</small>
         </div>
-        <button type="button" class="wa12-primary" x-on:click="tab='operation'">Verificar números agora ↗</button>
+        <button type="button" class="wa12-primary" x-on:click="selectTab('operation')">Verificar números agora ↗</button>
     </section>
     <p class="wa12-hint">Os números com formato inconsistente continuam disponíveis para revisão, sem entrar nos lotes automáticos.</p>
 
@@ -919,7 +951,7 @@ new class extends Component
             <input type="search" name="busca" value="{{ $search }}" wire:model.live.debounce.400ms="search" placeholder="Pesquisar em todos os telefones..." autocomplete="off">
         </label>
         <label><span>Tipo de número</span><select name="tipo" wire:model.live="kind"><option value="all"@if($kind === 'all') selected @endif>Todos</option><option value="mobile"@if($kind === 'mobile') selected @endif>Celulares</option><option value="landline"@if($kind === 'landline') selected @endif>Fixos</option><option value="review"@if($kind === 'review') selected @endif>Revisar formato</option></select></label>
-        <label><span>Status WhatsApp</span><select name="situacao" wire:model.live="status"><option value="all"@if($status === 'all') selected @endif>Todos</option><option value="unknown"@if($status === 'unknown') selected @endif>A verificar</option><option value="yes"@if($status === 'yes') selected @endif>Com WhatsApp</option><option value="no"@if($status === 'no') selected @endif>Não possui</option></select></label>
+        <label><span>Status WhatsApp</span><select name="situacao" wire:model.live="status"><option value="all"@if($status === 'all') selected @endif>Todos</option><option value="unknown"@if($status === 'unknown') selected @endif>A verificar</option><option value="yes"@if($status === 'yes') selected @endif>Com WhatsApp</option><option value="no"@if($status === 'no') selected @endif>Não tem WhatsApp</option></select></label>
         <label><span>Origem</span><select name="origem" wire:model.live="origin"><option value="all"@if($origin === 'all') selected @endif>Todas</option><option value="hubspot"@if($origin === 'hubspot') selected @endif>HubSpot</option><option value="manual"@if($origin === 'manual') selected @endif>Manual</option><option value="receita"@if($origin === 'receita') selected @endif>Receita Federal</option></select></label>
         <a class="wpr-button wpr-button-quiet wa12-clear" href="{{ route('contacts.whatsapp') }}">Limpar</a>
         <button type="submit" class="wpr-button wpr-button-primary ec-native-wa-apply">Aplicar filtros</button>
@@ -967,7 +999,7 @@ new class extends Component
                         @endphp
                         <a href="{{ route('contacts.whatsapp', ['busca' => $search, 'tipo' => $kind, 'situacao' => $status, 'origem' => $origin, 'consulta' => $webFilter, 'publico' => $publicFilter, 'porPagina' => $pageSize, 'pagina' => $items->currentPage(), 'numero' => $row->id]) }}" wire:key="wpr-number-{{ $row->id }}" class="wpr-number {{ $active ? 'is-active' : '' }}" aria-current="{{ $active ? 'true' : 'false' }}">
                             <span class="wpr-number-icon">{{ $row->kind === 'mobile' ? '◉' : ($row->kind === 'landline' ? '☎' : '!') }}</span>
-                            <span class="wpr-number-content"><strong>{{ $number }}</strong><small>{{ $kindLabel($row->kind) }} · {{ $fmt((int) $row->contacts_count) }} registro(s) vinculado(s) @if ($rowProbe) · <b class="wpr-web-v4-list-note">{{ match ($rowProbe->result) {'found' => 'Encontrado pelo robô', 'not_found' => 'Não localizado pelo robô', 'inconclusive' => 'Consulta inconclusiva', default => 'Falha na consulta'} }}</b> @endif</small></span>
+                            <span class="wpr-number-content"><strong>{{ $number }}</strong><small>{{ $kindLabel($row->kind) }} · {{ $fmt((int) $row->contacts_count) }} registro(s) vinculado(s) @if ($rowProbe) · <b class="wpr-web-v4-list-note">{{ match ($rowProbe->result) {'found' => 'Encontrado pelo robô', 'not_found' => 'Não localizado pelo robô', 'inconclusive' => 'Ausência não confirmada', default => 'Falha na consulta'} }}</b> @endif</small></span>
                             @if(($publicLink = $this->publicEvidencePage[(int) $row->id] ?? null))
                                 <span class="wa10-public-pill" title="Divulgação pública; conta pode não estar ativa">Divulgado no site</span>
                             @endif
@@ -1004,8 +1036,8 @@ new class extends Component
                 @include('contacts.whatsapp-selected')
                 {{-- A apresentação é automática, mas a fonte da evidência permanece explícita. --}}
                 @if ($selectedView['source'] === 'inconclusive')
-                    <div class="wpr-warning" role="status"><strong>Consulta inconclusiva</strong>
-                        <p>O robô não concluiu a consulta. Não é uma resposta negativa. Não confirmado — não utilizar WhatsApp como verificado até nova consulta.</p>
+                    <div class="wpr-warning wa-web-robot-negative" role="status"><strong>Não tem WhatsApp · triagem operacional</strong>
+                        <p>Consulta inconclusiva: classificado como negativo para organização da lista, sem comprovação de ausência. Não confirmado — não utilizar WhatsApp como verificado até nova consulta.</p>
                     </div>
                 @elseif ($selectedView['source'] === 'web_found')
                     <div class="wpr-warning wa-web-robot-positive" role="status"><strong>✓ Tem WhatsApp · encontrado pelo robô</strong>
@@ -1037,11 +1069,11 @@ new class extends Component
                     @include('contacts.whatsapp-inline-review')
                 @else
                     <div class="wpr-action-panel">
-                        <h3>{{ in_array($selectedView['source'], ['web_found', 'web_not_found'], true) ? 'Resultado do robô já disponível' : 'Conferir no aplicativo' }}</h3>
-                        <p>{{ in_array($selectedView['source'], ['web_found', 'web_not_found'], true) ? 'A conferência manual é opcional para corrigir um resultado. Abrir WhatsApp não envia mensagem.' : 'Abra a conversa para verificar manualmente. A abertura do link não altera o status e não envia mensagem.' }}</p>
+                        <h3>{{ in_array($selectedView['source'], ['web_found', 'web_not_found', 'inconclusive'], true) ? 'Resultado do robô já disponível' : 'Conferir no aplicativo' }}</h3>
+                        <p>{{ in_array($selectedView['source'], ['web_found', 'web_not_found', 'inconclusive'], true) ? 'A conferência manual é opcional para corrigir um resultado. Abrir WhatsApp não envia mensagem.' : 'Abra a conversa para verificar manualmente. A abertura do link não altera o status e não envia mensagem.' }}</p>
                         <a class="wpr-button wpr-button-primary" href="https://wa.me/{{ $selected->e164 }}" target="_blank" rel="noopener noreferrer">↗ Abrir no WhatsApp</a>
                         {{-- EC941_WA_MANUAL_POST: confirmação real por POST, não depende de wire:click. --}}
-                        @if (in_array($selectedView['source'], ['web_found', 'web_not_found'], true))
+                        @if (in_array($selectedView['source'], ['web_found', 'web_not_found', 'inconclusive'], true))
                             <details class="wa-web-robot-manual"><summary>Corrigir resultado manualmente (opcional)</summary>
                         @endif
                         <form method="POST" action="{{ route('contacts.whatsapp.verify-v941', ['phone' => $selected->id]) }}" class="ec941-wa-form">
@@ -1065,7 +1097,7 @@ new class extends Component
                                 <button type="submit" class="wpr-clear" onclick="return confirm('Desfazer a confirmação deste telefone e dos contatos vinculados?')">↶ Desfazer confirmação</button>
                             </form>
                         @endif
-                        @if (in_array($selectedView['source'], ['web_found', 'web_not_found'], true))
+                        @if (in_array($selectedView['source'], ['web_found', 'web_not_found', 'inconclusive'], true))
                             </details>
                         @endif
                     </div>

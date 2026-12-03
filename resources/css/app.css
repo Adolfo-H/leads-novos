@@ -28,7 +28,6 @@
 @import './prospecting-workspace-refinements.css';
 @import './prospecting-figma.css';
 @import './leads-workspace.css';
-@import './commercial-management.css';
 @import './app-shell.css';
 @import './dashboard-strategic.css';
 @import './global-company-search.css';
@@ -36,7 +35,6 @@
 @import './dashboard-map-interactions.css';
 @import './company-list-redesign.css';
 @import './companies-figma-consolidated.css';
-@import './commercial-management-consolidated.css';
 @import './leads-figma.css';
 @import './campaigns-replies.css';
 @source '../views';
