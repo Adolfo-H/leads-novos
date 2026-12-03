@@ -11,12 +11,11 @@ it('carrega o CSS final depois do Vite sem interferir com as outras telas', func
         ->and($head)->toContain("asset('css/leads-gestao.css')")
         ->and($css)->toContain('PACOTE 35')
         ->and($css)->toContain('.ec-page-shell:is(#ec35-override, .leads-rf)')
-        ->and($css)->toContain('.ecgm-page:is(#ec35-override, .ecgm-v2)')
         ->and($css)->toContain('.lv13-lead-line')
         ->and($css)->toContain('.lv18-chip-label');
 });
 
-it('mantem a lista operacional autorizada e a gestao separada por papel', function (): void {
+it('mantem a lista operacional autorizada para gestores e vendedores', function (): void {
     Http::preventStrayRequests();
 
     $manager = User::factory()->create(['email_verified_at' => now()]);
@@ -26,8 +25,7 @@ it('mantem a lista operacional autorizada e a gestao separada por papel', functi
     $seller->forceFill(['commercial_role' => User::ROLE_SELLER])->save();
 
     $this->actingAs($manager)->get(route('leads.index'))->assertOk();
-    $this->actingAs($manager)->get(route('leads.management'))->assertOk();
-    $this->actingAs($seller)->get(route('leads.management'))->assertForbidden();
+    $this->actingAs($seller)->get(route('leads.index'))->assertOk();
 
     Http::assertNothingSent();
 });

@@ -7,7 +7,6 @@ test('a2414 atualiza o CSS de tema e inclui a correção segura do DOM', functio
     expect($head)->toContain('/css/ec-ui-dark-components.css');
     expect($head)->toContain('/js/ec-ui-hardfix.js');
     expect($css)->toContain('.lv15-selected-filter');
-    expect($css)->toContain('.ecgm62-person-link');
     expect($css)->toContain('.ecc3-inspector');
     expect($css)->toContain('.ec22-card');
     expect($css)->toContain('.ec21-inbox-item');

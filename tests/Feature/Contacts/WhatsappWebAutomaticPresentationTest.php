@@ -87,13 +87,13 @@ it('apresenta not_found como resultado negativo do robo sem inventar confirmacao
     Mail::assertNothingSent();
 });
 
-it('nao transforma consulta inconclusiva ou erro em nao possui WhatsApp', function (): void {
+it('exibe inconclusiva na classificação operacional negativa sem transformar erro ou cadastro em ausência', function (): void {
     foreach (['inconclusive' => '5545999915003', 'error' => '5545999915004'] as $result => $digits) {
         $id = waAutomaticDisplayPhoneV1($digits, $result);
         $this->actingAs(waAutomaticDisplayManagerV1())
             ->get(route('contacts.whatsapp', ['busca' => $digits]))
             ->assertOk()
-            ->assertSee($result === 'inconclusive' ? 'Consulta inconclusiva' : 'Falha na consulta')
+            ->assertSee($result === 'inconclusive' ? 'Não tem WhatsApp · triagem operacional' : 'Falha na consulta')
             ->assertDontSee('Não possui WhatsApp · robô');
         expect(DB::table('whatsapp_phone_numbers')->where('id', $id)->value('status'))->toBe('unknown');
     }

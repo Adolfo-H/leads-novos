@@ -5,7 +5,6 @@ use App\Models\CompanyHubSpotLead;
 use App\Models\User;
 use App\Services\CommercialManagementMetricsService;
 use Illuminate\Support\Carbon;
-use Livewire\Livewire;
 
 function commercialManagementAttentionQueueCompany(
     string $root,
@@ -287,64 +286,4 @@ it('respects the management attention queue limit', function () {
     )->toHaveCount(
         2
     );
-});
-
-it('renders concrete companies in the management attention queue', function () {
-    $manager =
-        User::factory()
-            ->create([
-                'commercial_role' => User::ROLE_MANAGER,
-
-                'email_verified_at' => now(),
-            ]);
-
-    $seller =
-        User::factory()
-            ->create([
-                'name' => 'Responsável Fila Gerencial',
-
-                'email_verified_at' => now(),
-            ]);
-
-    $company =
-        commercialManagementAttentionQueueCompany(
-            '88777777',
-            'Empresa Atenção Gestão'
-        );
-
-    commercialManagementAttentionQueueAssign(
-        $company,
-        $seller
-    );
-
-    commercialManagementAttentionQueueStatus(
-        $company,
-        'waiting',
-        now()->subHour()
-    );
-
-    Livewire::actingAs(
-        $manager
-    )
-        ->test(
-            'pages::leads.management'
-        )
-        ->assertSee(
-            'Empresas que precisam de atenção'
-        )
-        ->assertSee(
-            'Empresa Atenção Gestão'
-        )
-        ->assertSee(
-            'Responsável Fila Gerencial'
-        )
-        ->assertSee(
-            'Follow-up atrasado'
-        )
-        ->assertSee(
-            'Ver fila'
-        )
-        ->assertSee(
-            'Abrir dossiê'
-        );
 });

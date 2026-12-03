@@ -13,7 +13,7 @@
         <div class="card kpi"><label>Propostas cadastradas</label><strong>{{ number_format($counts['total'],0,',','.') }}</strong><small>Não inclui as arquivadas</small></div>
         <div class="card kpi"><label>Rascunhos</label><strong>{{ number_format($counts['draft'],0,',','.') }}</strong><small>Em preparação</small></div>
         <div class="card kpi"><label>Emitidas / enviadas</label><strong>{{ number_format($counts['issued'],0,',','.') }}</strong><small>Documentos salvos</small></div>
-        <div class="card kpi"><label>Aceitas</label><strong>{{ number_format($counts['accepted'],0,',','.') }}</strong><small>Aceite formal ou anexo correspondente</small></div>
+        <div class="card kpi"><label>Aceitas</label><strong>{{ number_format($counts['accepted'],0,',','.') }}</strong><small>Aceite formal, individual ou indicado pelo negócio</small></div>
         {{-- EC_COMMERCIAL_STATUS_V30 --}}
         @foreach(['declined','presented','waiting','discarded'] as $state)
             <a class="card kpi" href="{{ route('proposals.index',['status'=>$state]) }}"><label>{{ \App\Services\Proposals\ProposalCommercialStatusV30::LABELS[$state] }}</label><strong>{{ number_format($counts[$state] ?? 0,0,',','.') }}</strong><small>Situação comercial</small></a>
@@ -26,7 +26,7 @@
         <form method="get" action="{{ route('proposals.index') }}" class="filters">
             <label>Cliente, número ou código<input name="q" value="{{ $search }}" placeholder="Pesquisar proposta..."></label>
             <label>Serviço<select name="service"><option value="all">Todos</option>@foreach(\App\Services\Proposals\ProposalPricing::ALL as $code)<option value="{{ $code }}" @selected($service === $code)>{{ $code }}</option>@endforeach</select></label>
-            <label>Situação<select name="status"><option value="all">Todas</option>@foreach(['draft'=>'Rascunho','issued'=>'Emitida','sent'=>'Enviada','accepted'=>'Aceita','partially_accepted'=>'Aceite parcial','declined'=>'Recusada','imported'=>'Importada','generation_failed'=>'Erro de PDF','presented'=>'Apresentada / em negociação','waiting'=>'Em espera','discarded'=>'Descartada','out_of_focus'=>'Fora de foco','archived'=>'Arquivadas','no_hubspot'=>'Sem negócio no HubSpot'] as $key=>$label)<option value="{{ $key }}" @selected($status===$key)>{{ $label }}</option>@endforeach</select></label>
+            <label>Situação<select name="status"><option value="all">Todas</option>@foreach(['draft'=>'Rascunho','issued'=>'Emitida','sent'=>'Enviada','accepted'=>'Aceita','accepted_review'=>'Aceites pelo negócio · revisar','partially_accepted'=>'Aceite parcial','declined'=>'Recusada','imported'=>'Importada','generation_failed'=>'Erro de PDF','presented'=>'Apresentada / em negociação','waiting'=>'Em espera','discarded'=>'Descartada','out_of_focus'=>'Fora de foco','archived'=>'Arquivadas','no_hubspot'=>'Sem negócio no HubSpot'] as $key=>$label)<option value="{{ $key }}" @selected($status===$key)>{{ $label }}</option>@endforeach</select></label>
             <label>Ano<input name="year" type="number" min="2020" max="2100" placeholder="Todos" value="{{ $year }}"></label>
             <button class="btn primary" type="submit">Buscar</button>
         </form>
@@ -38,7 +38,7 @@
                 <td><a class="link" href="{{ route('proposals.show',$item) }}">{{ $item->client_name }}</a><small style="display:block">{{ $item->client_email ?: 'Responsável não informado' }}</small></td>
                 <td>{{ implode(' + ', (array) ($item->service_codes ?? [])) }}</td>
                 <td class="amount">{{ $item->monthly_final !== null ? 'R$ '.number_format((float)$item->monthly_final,2,',','.') : 'A calcular' }}</td>
-                <td>{{-- EC_CRM_DECISION_V309 --}}{{-- EC_CRM_VISIBILITY_V3010 --}}@php($effectiveV30 = (string) $item->getAttribute('commercial_status_v30')){{-- EC_EXCLUSIVE_NO_HUBSPOT_V3014 --}}<span class="tag {{ $effectiveV30 }}" data-proposal-display-status="{{ $effectiveV30 }}" @if($effectiveV30 === 'no_hubspot') data-crm-link-state="none" @endif>{{ \App\Services\Proposals\ProposalCommercialStatusV30::LABELS[$effectiveV30] ?? $effectiveV30 }}</span>@include('proposals.crm-row-status-v309',['crmContext3012'=>$nativeCrmContexts3012[(int)$item->id] ?? []])</td>
+                <td>{{-- EC_CRM_DECISION_V309 --}}{{-- EC_CRM_VISIBILITY_V3010 --}}@php($effectiveV30 = (string) $item->getAttribute('commercial_status_v30')){{-- EC_EXCLUSIVE_NO_HUBSPOT_V3014 --}}<span class="tag {{ $effectiveV30 }}" data-proposal-display-status="{{ $effectiveV30 }}" @if($effectiveV30 === 'no_hubspot') data-crm-link-state="none" @endif>{{ \App\Services\Proposals\ProposalCommercialStatusV30::LABELS[$effectiveV30] ?? $effectiveV30 }}</span>{{-- EC_INDIVIDUAL_DECISION_V3018 --}}@include('proposals.individual-row-v3018',['individualRow3018'=>$item,'individualEffective3018'=>$effectiveV30])@include('proposals.crm-row-status-v309',['crmContext3012'=>$nativeCrmContexts3012[(int)$item->id] ?? []])</td>
                 <td>{{ $item->updated_at?->format('d/m/Y H:i') }}</td>
                 <td>@include('proposals.row-actions-v308',['actionProposal'=>$item,'actionLinks'=>$listDealLinksV308[(int)$item->id] ?? [],'actionArchived'=>$status === 'archived','actionFilter'=>$status])</td>
             </tr>

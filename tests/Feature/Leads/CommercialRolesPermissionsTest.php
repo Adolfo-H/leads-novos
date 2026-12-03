@@ -71,7 +71,7 @@ it('uses manager as the default factory profile', function () {
     )->toBeTrue();
 });
 
-it('blocks management modules for a seller', function () {
+it('retires the old management route and keeps seller workspaces available', function () {
     $seller =
         User::factory()
             ->create([
@@ -82,12 +82,8 @@ it('blocks management modules for a seller', function () {
         ->actingAs(
             $seller
         )
-        ->get(
-            route(
-                'leads.management'
-            )
-        )
-        ->assertForbidden();
+        ->get('/leads/gestao')
+        ->assertNotFound();
 
     $this
         ->actingAs(
@@ -355,24 +351,6 @@ it('prevents a manager from removing their own manager access', function () {
     );
 });
 
-it('blocks direct livewire access to management for sellers', function () {
-    $seller =
-        User::factory()
-            ->create([
-                'commercial_role' => User::ROLE_SELLER,
-            ]);
-
-    Livewire::actingAs(
-        $seller
-    )
-        ->test(
-            'pages::leads.management'
-        )
-        ->assertStatus(
-            403
-        );
-});
-
 it('does not allow a seller to claim an unassigned lead', function () {
     $seller =
         User::factory()
@@ -405,22 +383,4 @@ it('does not allow a seller to claim an unassigned lead', function () {
             ->leadWorkState()
             ->exists()
     )->toBeFalse();
-});
-
-it('allows direct management component access for a manager', function () {
-    $manager =
-        User::factory()
-            ->create([
-                'commercial_role' => User::ROLE_MANAGER,
-            ]);
-
-    Livewire::actingAs(
-        $manager
-    )
-        ->test(
-            'pages::leads.management'
-        )
-        ->assertSee(
-            'Gestão Comercial'
-        );
 });

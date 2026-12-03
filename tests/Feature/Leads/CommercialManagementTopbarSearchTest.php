@@ -6,21 +6,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
-it('renders the same topbar search design on commercial management', function (): void {
-    $manager = User::factory()->create(['email_verified_at' => now()]);
-    $manager->forceFill(['commercial_role' => User::ROLE_MANAGER])->save();
-
-    $response = $this->actingAs($manager)->get(route('leads.management'));
-
-    $response->assertOk()
-        ->assertSee('data-ecmg-topbar-search="v255"', false)
-        ->assertSee('Buscar empresas, CNPJ...');
-
-    expect(substr_count($response->getContent(), 'data-ecmg-topbar-search="v255"'))
-        ->toBe(1);
-});
-
-it('applies the search parameter when coming from the management topbar', function (): void {
+it('applies the search parameter to the Leads page', function (): void {
     $manager = User::factory()->create(['email_verified_at' => now()]);
     $manager->forceFill(['commercial_role' => User::ROLE_MANAGER])->save();
 

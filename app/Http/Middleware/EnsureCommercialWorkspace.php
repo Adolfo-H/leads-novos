@@ -9,7 +9,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Telas operacionais disponíveis a gestores e vendedores.
- * NÃO substitui commercial.manager em Gestão Comercial ou Administração.
+ * NÃO substitui commercial.manager nas rotas restritas de Administração.
  * Validado também nas atualizações Livewire via persistent middleware.
  */
 final class EnsureCommercialWorkspace

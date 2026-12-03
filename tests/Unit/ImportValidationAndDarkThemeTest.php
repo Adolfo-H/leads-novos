@@ -16,7 +16,6 @@ it('carrega o ajuste final de contraste e mantém a aparência limitada ao escur
     expect(substr_count($head, 'data-ec-ui-dark="v73"'))->toBe(1);
     expect($css)->toContain('html.dark:not([data-ec-appearance="light"]):not([data-ec-appearance="system"])')
         ->toContain('.lv15-selected-filter')
-        ->toContain('.ecgm62-person-link')
         ->toContain('.im65-alerts')
         ->toContain('.ecc3-filter-group')
         ->toContain('.ecc3-table tbody tr')

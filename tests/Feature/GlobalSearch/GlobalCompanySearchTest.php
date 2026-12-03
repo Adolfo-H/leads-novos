@@ -17,7 +17,7 @@ function globalCompanySearchManager(): User
 it('renders one shared desktop search and a responsive mobile search on all principal modules', function (): void {
     $this->actingAs(globalCompanySearchManager());
 
-    foreach (['dashboard', 'leads.index', 'leads.management', 'companies.index', 'contacts.index', 'imports.index', 'prospecting.index'] as $route) {
+    foreach (['dashboard', 'leads.index', 'companies.index', 'contacts.index', 'imports.index', 'prospecting.index'] as $route) {
         $response = $this->get(route($route));
         $response->assertOk()
             ->assertSee('data-ec-global-search="desktop"', false)

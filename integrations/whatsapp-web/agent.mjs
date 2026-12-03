@@ -99,16 +99,29 @@ async function onWhatsAppWithTimeout(number) {
   }
 }
 async function connect() {
-  const [{ default: makeWASocket, useMultiFileAuthState, DisconnectReason, Browsers },
+  const [{ default: makeWASocket, useMultiFileAuthState, DisconnectReason, Browsers, fetchLatestWaWebVersion },
     { default: pino }] = await Promise.all([
     import('@whiskeysockets/baileys'), import('pino'),
   ]);
+  // EC_WA_DYNAMIC_PROTOCOL_VERSION
+  const versionInfo = await fetchLatestWaWebVersion({
+    signal: AbortSignal.timeout(15000),
+  });
+
+  if (!versionInfo.isLatest) {
+    throw new Error('Não foi possível confirmar a versão atual do WhatsApp Web.');
+  }
+
+  const version = versionInfo.version;
+  console.log(`Conta ${session}: protocolo WhatsApp Web ${version.join('.')}`);
+
   let tries = 0;
   while (!closed && tries < 4) {
     tries += 1;
     await pulse('connecting');
     const { state, saveCreds } = await useMultiFileAuthState(authDir);
     const current = makeWASocket({
+      version,
       auth: state, logger: pino({ level: 'silent' }),
       browser: Browsers.ubuntu(`ExportControl - Consulta ${session}`),
       syncFullHistory: false, markOnlineOnConnect: false,

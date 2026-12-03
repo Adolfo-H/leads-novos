@@ -82,19 +82,6 @@
                     Leads
                 </flux:sidebar.item>
 
-                @if (auth()->user()?->isCommercialManager())
-
-                    <flux:sidebar.item
-                        icon="chart-bar"
-                        :href="route('leads.management')"
-                        :current="request()->routeIs('leads.management')"
-                        wire:navigate
-                        class="ec-nav-item"
-                    >
-                        Gestão Comercial
-                    </flux:sidebar.item>
-
-                @endif
 
             </flux:sidebar.group>
 
@@ -244,7 +231,6 @@
         $ecPageLabel = match (true) {
             request()->routeIs('access.requests.*') => 'Solicitações de acesso',
             request()->routeIs('dashboard') => 'Dashboard',
-            request()->routeIs('leads.management') => 'Gestão comercial',
             request()->routeIs('leads.*') => 'Leads',
             request()->routeIs('prospecting.*') => 'Motor de prospecção',
             request()->routeIs('companies.*') => 'Empresas',
@@ -270,7 +256,7 @@
 
         <div class="ec-topbar-context">
 
-            @unless (request()->routeIs('leads.index', 'leads.management', 'companies.show', 'prospecting.*', 'proposals.*', 'access.requests.*', 'contacts.whatsapp', 'campaigns.*'))
+            @unless (request()->routeIs('leads.index', 'companies.show', 'prospecting.*', 'proposals.*', 'access.requests.*', 'contacts.whatsapp', 'campaigns.*'))
                 <span class="ec-topbar-eyebrow">
                     ExportControl
                 </span>

@@ -28,14 +28,6 @@
                 <span aria-hidden="true">↗</span>
             </a>
 
-            @if ($manager)
-                <a href="{{ route('leads.management') }}"
-                   wire:navigate
-                   class="ec-c2-secondary">
-                    Gestão comercial
-                </a>
-            @endif
-
         </div>
 
     </header>
@@ -233,7 +225,7 @@
                     <strong>{{ $fmt($commercial['unscheduled_total']) }}</strong>
                 </a>
 
-                <a href="{{ route('leads.management') }}"
+                <a href="{{ route('leads.index', ['staleOnly' => 1]) }}"
                    wire:navigate>
                     <span>Contatos parados</span>
                     <strong>{{ $fmt($commercial['stale_total']) }}</strong>

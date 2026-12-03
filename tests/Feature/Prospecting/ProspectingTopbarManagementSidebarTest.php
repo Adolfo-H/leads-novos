@@ -1,6 +1,6 @@
 <?php
 
-it('uses the shared white topbar for the prospecting motor and preserves settings in management', function (): void {
+it('uses the shared white topbar for the prospecting motor and preserves settings', function (): void {
     $css = file_get_contents(resource_path('css/app.css'));
     $sidebar = file_get_contents(resource_path('views/layouts/app/sidebar.blade.php'));
 
@@ -12,8 +12,7 @@ it('uses the shared white topbar for the prospecting motor and preserves setting
 
     expect((string) $css)
         ->toContain('body.ec-app-body:has(.prv63-page) .ec-topbar')
-        ->toContain('background: #ffffff !important;')
-        ->toContain('body.ec-app-body:has(.ecgm62) .ec-sidebar .ec-sidebar-world-v7');
+        ->toContain('background: #ffffff !important;');
 
     expect((string) $sidebar)
         ->not->toContain('ec-sidebar-world-v7')

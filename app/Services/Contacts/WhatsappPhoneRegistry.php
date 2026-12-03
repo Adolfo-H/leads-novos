@@ -15,6 +15,9 @@ use Illuminate\Validation\ValidationException;
  */
 final class WhatsappPhoneRegistry
 {
+    // EC_WA_OPERATIONAL_NEGATIVE_V3: presentation/filter only; never write a factual negative.
+    private const OPERATIONAL_NO_SQL = "n.status = 'unknown' AND n.kind IN ('mobile','landline') AND EXISTS (SELECT 1 FROM whatsapp_web_probe_results AS neg WHERE neg.phone_id = n.id AND neg.result IN ('not_found','inconclusive'))";
+
     /** @return array{numbers:int,references:int,mobile:int,landline:int,review:int} */
     public function sync(): array
     {
@@ -304,14 +307,14 @@ SQL);
     /** @return array<string,int> */
     public function totals(): array
     {
-        $row = DB::table('whatsapp_phone_numbers')->where('contacts_count', '>', 0)
+        $row = DB::table('whatsapp_phone_numbers as n')->where('n.contacts_count', '>', 0)
             ->selectRaw('COUNT(*) AS total')
             ->selectRaw("SUM(CASE WHEN kind = 'mobile' THEN 1 ELSE 0 END) AS mobile")
             ->selectRaw("SUM(CASE WHEN kind = 'landline' THEN 1 ELSE 0 END) AS landline")
             ->selectRaw("SUM(CASE WHEN kind = 'review' THEN 1 ELSE 0 END) AS review")
             ->selectRaw("SUM(CASE WHEN status = 'yes' AND (evidence IN ('manual_app_confirmed', 'directory_manual_check', 'web_found_unofficial') OR (evidence = 'legacy_manual' AND verified_by IS NOT NULL)) THEN 1 ELSE 0 END) AS yes")
-            ->selectRaw("SUM(CASE WHEN status = 'no' AND (evidence IN ('manual_app_unavailable', 'directory_manual_check') OR (evidence = 'legacy_manual' AND verified_by IS NOT NULL)) THEN 1 ELSE 0 END) AS no")
-            ->selectRaw("SUM(CASE WHEN kind <> 'review' AND (status = 'unknown' OR evidence = 'web_found_unofficial') THEN 1 ELSE 0 END) AS pending")
+            ->selectRaw("SUM(CASE WHEN (status = 'no' AND (evidence IN ('manual_app_unavailable', 'directory_manual_check') OR (evidence = 'legacy_manual' AND verified_by IS NOT NULL))) OR (".self::OPERATIONAL_NO_SQL.') THEN 1 ELSE 0 END) AS no')
+            ->selectRaw("SUM(CASE WHEN kind <> 'review' AND (status = 'unknown' OR evidence = 'web_found_unofficial') AND NOT (".self::OPERATIONAL_NO_SQL.') THEN 1 ELSE 0 END) AS pending')
             ->first();
 
         return [
@@ -340,7 +343,18 @@ SQL);
                     ->whereIn('rv.decision', ['invalid', 'corrected']);
             });
         }
-        if (in_array($status, ['yes', 'no'], true)) {
+        if ($status === 'no') {
+            $query->where(static function ($negative): void {
+                $negative->where(static function ($manual): void {
+                    $manual->where('n.status', 'no')->where(static function ($evidence): void {
+                        $evidence->whereIn('n.evidence', ['manual_app_unavailable', 'directory_manual_check'])
+                            ->orWhere(static function ($legacy): void {
+                                $legacy->where('n.evidence', 'legacy_manual')->whereNotNull('n.verified_by');
+                            });
+                    });
+                })->orWhereRaw(self::OPERATIONAL_NO_SQL);
+            });
+        } elseif ($status === 'yes') {
             $query->where('n.status', $status)
                 ->where(static function ($evidence): void {
                     $evidence->where(static function ($manual): void {
@@ -359,7 +373,7 @@ SQL);
             $query->where(static function ($pending): void {
                 $pending->where('n.status', 'unknown')
                     ->orWhere('n.evidence', 'web_found_unofficial');
-            });
+            })->whereRaw('NOT ('.self::OPERATIONAL_NO_SQL.')');
         }
         if (in_array($origin, ['hubspot', 'manual', 'receita'], true)) {
             $query->whereExists(static function ($q) use ($origin): void {

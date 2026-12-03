@@ -27,23 +27,6 @@ it('keeps seller data isolated while exposing the same visual navigation', funct
         ->assertSee('Sua fila comercial')
         ->assertSee('Minha carteira')
         ->assertDontSee('Atribuição pendente no Prospector');
-
-    Livewire::actingAs($seller)
-        ->test('pages::leads.management')
-        ->assertForbidden();
-});
-
-it('keeps manager distribution preview and an explicit in-page confirmation', function (): void {
-    $manager = User::factory()->create(['email_verified_at' => now()]);
-    $manager->forceFill(['commercial_role' => User::ROLE_MANAGER])->save();
-
-    Livewire::actingAs($manager)
-        ->test('pages::leads.management')
-        ->assertSee('Gestão Comercial')
-        ->assertSee('Distribuição automática')
-        ->assertSee('Confirmar distribuição?')
-        ->assertSee('Gestores e vendedores')
-        ->assertSee('distributionSellerIds', false);
 });
 
 it('clears stale filters before applying the overdue queue', function (): void {
@@ -59,9 +42,8 @@ it('clears stale filters before applying the overdue queue', function (): void {
         ->assertSet('followUp', 'overdue');
 });
 
-it('preserves the real CRM fiscal linker and a strict confirmed distribution action', function (): void {
+it('preserves the real CRM fiscal linker and lead actions', function (): void {
     $lead = file_get_contents(resource_path('views/pages/leads/⚡index.blade.php'));
-    $management = file_get_contents(resource_path('views/pages/leads/⚡management.blade.php'));
     $crm = file_get_contents(resource_path('views/partials/hubspot-unmatched-leads.blade.php'));
 
     expect($lead)->toContain('partials.hubspot-unmatched-leads')
@@ -69,8 +51,4 @@ it('preserves the real CRM fiscal linker and a strict confirmed distribution act
         ->toContain('wire:click="resumeLead');
     expect($crm)->toContain('openCompanyLink(')
         ->toContain('Identificar empresa');
-    expect($management)->toContain('wire:click="autoDistribute"')
-        ->toContain('@include(')
-        ->toContain('commercial-distribution-dialog')
-        ->toContain('lf34-confirm-dialog');
 });

@@ -5,7 +5,6 @@ use App\Models\CompanyHubSpotLead;
 use App\Models\User;
 use App\Services\CommercialManagementMetricsService;
 use Illuminate\Support\Carbon;
-use Livewire\Livewire;
 
 function executiveCompany(
     string $root,
@@ -266,87 +265,4 @@ it('adds executive attention metrics to commercial management', function () {
     )->toBe(
         4
     );
-});
-
-it('renders workload and attention by salesperson', function () {
-    $manager =
-        User::factory()
-            ->create([
-                'commercial_role' => User::ROLE_MANAGER,
-
-                'email_verified_at' => now(),
-            ]);
-
-    $seller =
-        User::factory()
-            ->create([
-                'name' => 'Vendedor Carga Gerencial',
-
-                'email_verified_at' => now(),
-            ]);
-
-    $company =
-        executiveCompany(
-            '87555555',
-            'Empresa Carga Gerencial'
-        );
-
-    executiveAssign(
-        $company,
-        $seller
-    );
-
-    executiveStatus(
-        $company,
-        'waiting',
-        now()->subHour()
-    );
-
-    Livewire::actingAs(
-        $manager
-    )
-        ->test(
-            'pages::leads.management'
-        )
-        ->assertSee(
-            'Oportunidades ativas'
-        )
-        ->assertSee(
-            'Exigem atenção'
-        )
-        ->assertSee(
-            'Carga e pendências por vendedor'
-        )
-        ->assertSee(
-            'Vendedor Carga Gerencial'
-        )
-        ->assertSee(
-            'Sem prazo'
-        )
-        ->assertSee(
-            'Parados'
-        )
-        ->assertSee(
-            'Abrir carteira'
-        );
-});
-
-it('keeps the management dashboard restricted to managers', function () {
-    $seller =
-        User::factory()
-            ->create([
-                'commercial_role' => User::ROLE_SELLER,
-
-                'email_verified_at' => now(),
-            ]);
-
-    Livewire::actingAs(
-        $seller
-    )
-        ->test(
-            'pages::leads.management'
-        )
-        ->assertStatus(
-            403
-        );
 });

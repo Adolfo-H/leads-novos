@@ -36,7 +36,7 @@ it('allows operational routes to sellers but leaves managerial routes protected'
         expect($route)->not->toBeNull();
         expect($route->gatherMiddleware())->toContain('commercial.workspace');
     }
-    foreach (['leads.management', 'access.requests.index', 'access.requests.approve', 'access.requests.reject'] as $name) {
+    foreach (['contacts.whatsapp', 'access.requests.index', 'access.requests.approve', 'access.requests.reject'] as $name) {
         $route = Route::getRoutes()->getByName($name);
         expect($route)->not->toBeNull();
         expect($route->gatherMiddleware())->toContain('commercial.manager');
