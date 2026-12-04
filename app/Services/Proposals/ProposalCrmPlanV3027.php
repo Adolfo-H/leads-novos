@@ -24,6 +24,58 @@ final class ProposalCrmPlanV3027
         return intdiv($cents, 100).'.'.str_pad((string) ($cents % 100), 2, '0', STR_PAD_LEFT);
     }
 
+    /**
+     * EC_ANNUAL_AMOUNT_V3031B: standard first-year contract value.
+     * Twelve monthly charges plus one-time charges; all amounts in integer cents.
+     *
+     * @param  array<array-key, mixed>  $items
+     */
+    public static function dealAmountV3031(array $items, mixed $monthly, mixed $once): string
+    {
+        $monthlyCents = 0;
+        $onceCents = 0;
+        foreach ($items as $item) {
+            if (! is_array($item) || ($item['quantity'] ?? null) !== '1') {
+                throw new RuntimeException('Quantidade do plano incompatível com o valor do negócio.');
+            }
+            $price = self::cents($item['price'] ?? null);
+            if ($price <= 0) {
+                throw new RuntimeException('Item sem valor positivo no plano.');
+            }
+            $frequency = $item['recurringbillingfrequency'] ?? '';
+            if ($frequency === 'monthly') {
+                $monthlyCents += $price;
+            } elseif ($frequency === '') {
+                $onceCents += $price;
+            } else {
+                throw new RuntimeException('Frequência de cobrança não prevista no plano.');
+            }
+        }
+        if ($items === [] || $monthlyCents !== self::cents($monthly) || $onceCents !== self::cents($once)) {
+            throw new RuntimeException('Total dos itens não confere com os valores da proposta emitida.');
+        }
+
+        return self::money($monthlyCents * 12 + $onceCents);
+    }
+
+    /** Only migrate the exact legacy subtotal of a previously started publication. */
+    public static function amountActionV3031(mixed $current, string $expected, ?string $legacy = null): string
+    {
+        $target = self::cents($expected);
+        if ($current === null || $current === '') {
+            return 'fill';
+        }
+        $currentCents = self::cents($current);
+        if ($currentCents === $target) {
+            return 'keep';
+        }
+        if ($legacy !== null && $currentCents === self::cents($legacy)) {
+            return 'upgrade';
+        }
+
+        throw new RuntimeException('Valor do negócio diferente do total anual e do subtotal anterior autorizado. Valor existente preservado; confira manualmente.');
+    }
+
     /** @return array{name:string,description:string,items:array<string,array<string,string>>} */
     public static function build(EcProposal $proposal): array
     {

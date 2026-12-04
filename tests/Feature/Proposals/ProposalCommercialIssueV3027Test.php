@@ -30,6 +30,7 @@ function v3027CommitTestJournal(): void
 
 beforeEach(function (): void {
     Http::preventStrayRequests();
+    config(['proposal_crm_v3027.attach_pdf' => false]);
 
     Storage::fake('local');
     Mail::fake();
@@ -97,10 +98,67 @@ function v3027FakePortal(bool $loseLineResponse = false, bool $existing = false)
 {
     $remote = (object) ['deal' => $existing ? ['id' => '9001', 'properties' => ['dealname' => 'Negócio existente', 'description' => '', 'pipeline' => 'default', 'dealstage' => 'appointmentscheduled', 'deal_currency_code' => 'BRL', 'hs_is_closed' => 'false']] : null, 'items' => [], 'dealPosts' => 0, 'linePosts' => 0, 'lose' => $loseLineResponse];
     $remote->stagePatches = 0;
+    $remote->amountPatches = 0;
+    $remote->denyAmount = false;
+    $remote->loseAmount = false;
     $remote->denyLines = false;
+    $remote->files = [];
+    $remote->notes = [];
+    $remote->filePosts = 0;
+    $remote->notePosts = 0;
+    $remote->denyUpload = false;
+    $remote->loseFile = false;
+    $remote->loseNote = false;
+    $remote->attachmentPath = '';
     config(['proposal_crm_v3027.sent_stage' => '']);
     Http::fake(function (Request $request) use ($remote) {
         $path = (string) parse_url($request->url(), PHP_URL_PATH);
+        // V3032: all file and note endpoints are simulated. Never call the live portal.
+        if ($path === '/files/v3/files/search') {
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+            return Http::response(['results' => array_values(array_filter($remote->files, fn ($f) => $f['path'] === ($query['path'] ?? '')))]);
+        }
+        if ($path === '/files/v3/files' && $request->method() === 'POST') {
+            $remote->filePosts++;
+            if ($remote->denyUpload) {
+                return Http::response(['category' => 'MISSING_SCOPES'], 403);
+            }
+            expect($request->body())->toContain('application/pdf')->toContain('EC_1060.pdf')->toContain('PRIVATE')->toContain('%PDF-1.4 documento simulado');
+            $bytes = '%PDF-1.4 documento simulado';
+            $file = ['id' => '30001', 'name' => 'EC_1060', 'extension' => 'pdf', 'access' => 'PRIVATE', 'archived' => false, 'size' => strlen($bytes), 'fileMd5' => md5($bytes), 'path' => $remote->attachmentPath];
+            $remote->files['30001'] = $file;
+            if ($remote->loseFile) {
+                $remote->loseFile = false;
+
+                return Http::response([], 504);
+            }
+
+            return Http::response($file, 201);
+        }
+        if (preg_match('#^/files/v3/files/(\d+)$#D', $path, $match)) {
+            return Http::response($remote->files[$match[1]] ?? [], isset($remote->files[$match[1]]) ? 200 : 404);
+        }
+        if ($path === '/crm/v4/objects/deals/9001/associations/notes') {
+            return Http::response(['results' => array_values(array_map(fn ($note) => ['toObjectId' => (int) $note['id']], $remote->notes))]);
+        }
+        if ($path === '/crm/v3/objects/notes' && $request->method() === 'POST') {
+            $remote->notePosts++;
+            $data = $request->data();
+            expect($data['associations'])->toBe([['to' => ['id' => '9001'], 'types' => [['associationCategory' => 'HUBSPOT_DEFINED', 'associationTypeId' => 214]]]])->and($data['properties']['hs_attachment_ids'])->toBe('30001');
+            $note = ['id' => '40001', 'archived' => false, 'properties' => $data['properties']];
+            $remote->notes['40001'] = $note;
+            if ($remote->loseNote) {
+                $remote->loseNote = false;
+
+                return Http::response([], 504);
+            }
+
+            return Http::response($note, 201);
+        }
+        if (preg_match('#^/crm/v3/objects/notes/(\d+)$#D', $path, $match)) {
+            return Http::response($remote->notes[$match[1]] ?? [], isset($remote->notes[$match[1]]) ? 200 : 404);
+        }
         $body = $request->data();
         if ($path === '/crm/v3/objects/deals/search') {
             return Http::response(['results' => $remote->deal ? [$remote->deal] : []]);
@@ -126,6 +184,21 @@ function v3027FakePortal(bool $loseLineResponse = false, bool $existing = false)
             ]]);
         }
         if ($path === '/crm/v3/objects/deals/9001' && $request->method() === 'PATCH') {
+            if (array_key_exists('amount', $body['properties'])) {
+                $remote->amountPatches++;
+                expect(array_keys($body['properties']))->toBe(['amount']);
+                if ($remote->denyAmount) {
+                    return Http::response(['category' => 'MISSING_SCOPES'], 403);
+                }
+                $remote->deal['properties']['amount'] = $body['properties']['amount'];
+                if ($remote->loseAmount) {
+                    $remote->loseAmount = false;
+
+                    return Http::response([], 504);
+                }
+
+                return Http::response($remote->deal);
+            }
             $remote->stagePatches++;
             expect($body['properties'])->toBe(['dealstage' => 'stage-sent-v3029']);
             $remote->deal['properties']['dealstage'] = $body['properties']['dealstage'];
@@ -265,4 +338,208 @@ it('preserva etapa posterior e impede alteração quando a etapa enviada não ex
     config(['proposal_crm_v3027.sent_stage' => 'stage-does-not-exist']);
     expect($publisher->syncSent($actor, $proposal))->toContain('pendente')->and($remote->stagePatches)->toBe(0);
     expect($remote->dealPosts)->toBe(1)->and($remote->linePosts)->toBe(1);
+});
+
+it('V3031: recupera o valor de negócio já publicado sem recriar itens e preserva valor manual', function (): void {
+    $actor = v3027Actor();
+    $proposal = v3027Issued($actor);
+    v3027CommitTestJournal();
+    $remote = v3027FakePortal();
+    $publisher = app(ProposalCrmPublisherV3027::class);
+    expect($publisher->publish($actor, $proposal))->toBe('Negócio e itens de linha publicados no HubSpot.');
+    expect($remote->deal['properties']['amount'])->toBe('9882.38')->and($remote->amountPatches)->toBe(1);
+    expect((string) HubSpotDeal::query()->where('hubspot_id', '9001')->value('amount'))->toBe('9882.38');
+    // A completed V30.30 publication had no amount set.
+    unset($remote->deal['properties']['amount']);
+    HubSpotDeal::query()->where('hubspot_id', '9001')->update(['amount' => null]);
+    $this->actingAs($actor)->get(route('proposals.show', $proposal))->assertOk()->assertSee('Verificar valor e itens no HubSpot');
+    $this->post(route('proposals.crm-publish-v3027', $proposal), ['confirm_publish' => '1'])->assertRedirect(route('proposals.show', $proposal));
+    expect($remote->deal['properties']['amount'])->toBe('9882.38')->and($remote->amountPatches)->toBe(2);
+    expect((string) HubSpotDeal::query()->where('hubspot_id', '9001')->value('amount'))->toBe('9882.38');
+    $publisher->publish($actor, $proposal);
+    expect($remote->dealPosts)->toBe(1)->and($remote->linePosts)->toBe(2)->and($remote->amountPatches)->toBe(2)->and($remote->stagePatches)->toBe(0);
+    $remote->deal['properties']['amount'] = '9999.99';
+    expect($publisher->publish($actor, $proposal))->toContain('Valor existente preservado');
+    expect($remote->deal['properties']['amount'])->toBe('9999.99')->and($remote->amountPatches)->toBe(2);
+    expect(DB::table(ProposalCrmPublisherV3027::PUBLICATIONS)->value('state'))->toBe('complete');
+    $remote->deal['properties']['amount'] = '';
+    $remote->items = [];
+    expect($publisher->publish($actor, $proposal))->toContain('pendente');
+    expect($remote->dealPosts)->toBe(1)->and($remote->linePosts)->toBe(2)->and($remote->amountPatches)->toBe(2);
+    Mail::assertNothingSent();
+});
+
+it('V3031: retoma valor recusado e confirma resposta incerta sem repetir negócios nem itens', function (): void {
+    $actor = v3027Actor();
+    $proposal = v3027Issued($actor, true);
+    v3027CommitTestJournal();
+    $remote = v3027FakePortal();
+    $remote->denyAmount = true;
+    $publisher = app(ProposalCrmPublisherV3027::class);
+    expect($publisher->publish($actor, $proposal))->toContain('HTTP 403');
+    expect($remote->dealPosts)->toBe(1)->and($remote->linePosts)->toBe(1)->and($remote->amountPatches)->toBe(1);
+    expect(DB::table(ProposalCrmPublisherV3027::PUBLICATIONS)->value('state'))->toBe('pending');
+    $remote->denyAmount = false;
+    $remote->loseAmount = true;
+    expect($publisher->publish($actor, $proposal))->toContain('HTTP 504');
+    expect($remote->deal['properties']['amount'])->toBe('7411.80');
+    expect($publisher->publish($actor, $proposal))->toBe('Negócio e itens de linha publicados no HubSpot.');
+    expect($remote->dealPosts)->toBe(1)->and($remote->linePosts)->toBe(1)->and($remote->amountPatches)->toBe(2);
+    expect(DB::table(ProposalCrmPublisherV3027::PUBLICATIONS)->value('state'))->toBe('complete');
+    expect($proposal->refresh()->status)->toBe('issued')->and(DB::table('ec_proposal_number_ledger')->count())->toBe(0);
+    Mail::assertNothingSent();
+});
+
+it('V3031B: migra o subtotal antigo de publicação completa para o total anual sem recriar itens', function (): void {
+    $actor = v3027Actor();
+    $proposal = v3027Issued($actor);
+    v3027CommitTestJournal();
+    $remote = v3027FakePortal();
+    $publisher = app(ProposalCrmPublisherV3027::class);
+    expect($publisher->publish($actor, $proposal))->toBe('Negócio e itens de linha publicados no HubSpot.');
+    expect($remote->deal['properties']['amount'])->toBe('9882.38');
+    // Simula o valor previamente gravado pela V30.31.
+    $remote->deal['properties']['amount'] = '3088.23';
+    HubSpotDeal::query()->where('hubspot_id', '9001')->update(['amount' => '3088.23']);
+    $before = $proposal->refresh()->only(['status', 'proposal_numbers', 'price_snapshot', 'monthly_final', 'one_time_final', 'hubspot_deal_id']);
+    $lines = $remote->items;
+    $this->actingAs($actor)->post(route('proposals.crm-publish-v3027', $proposal), ['confirm_publish' => '1'])->assertRedirect(route('proposals.show', $proposal));
+    expect($remote->deal['properties']['amount'])->toBe('9882.38');
+    expect((string) HubSpotDeal::query()->where('hubspot_id', '9001')->value('amount'))->toBe('9882.38');
+    expect($remote->items)->toBe($lines)->and($remote->dealPosts)->toBe(1)->and($remote->linePosts)->toBe(2)->and($remote->amountPatches)->toBe(2);
+    expect($proposal->refresh()->only(['status', 'proposal_numbers', 'price_snapshot', 'monthly_final', 'one_time_final', 'hubspot_deal_id']))->toBe($before);
+    $publisher->publish($actor, $proposal);
+    expect($remote->amountPatches)->toBe(2)->and($remote->stagePatches)->toBe(0);
+    expect(DB::table(ProposalCrmPublisherV3027::PUBLICATIONS)->value('state'))->toBe('complete');
+    Mail::assertNothingSent();
+});
+
+it('V3031B: anualiza o licenciamento isento e recupera somente o subtotal anterior', function (): void {
+    $actor = v3027Actor();
+    $proposal = v3027Issued($actor, true);
+    v3027CommitTestJournal();
+    $remote = v3027FakePortal();
+    $publisher = app(ProposalCrmPublisherV3027::class);
+    expect($publisher->publish($actor, $proposal))->toBe('Negócio e itens de linha publicados no HubSpot.');
+    expect($remote->deal['properties']['amount'])->toBe('7411.80');
+    $remote->deal['properties']['amount'] = '617.65';
+    $publisher->publish($actor, $proposal);
+    expect($remote->deal['properties']['amount'])->toBe('7411.80')->and($remote->amountPatches)->toBe(2);
+    expect($remote->dealPosts)->toBe(1)->and($remote->linePosts)->toBe(1);
+    $remote->deal['properties']['amount'] = '0.00';
+    expect($publisher->publish($actor, $proposal))->toContain('Valor existente preservado');
+    expect($remote->deal['properties']['amount'])->toBe('0.00')->and($remote->amountPatches)->toBe(2);
+    expect(array_values($remote->items)[0]['properties']['price'])->toBe('617.65');
+    Mail::assertNothingSent();
+});
+
+it('V3031B: confirma o caso de acompanhamento de 1157,13 por mês com total anual de 13885,56', function (): void {
+    $actor = v3027Actor();
+    $proposal = v3027Issued($actor);
+    $proposal->forceFill([
+        'service_codes' => ['ACOMPANHAMENTO'],
+        'proposal_numbers' => ['ACOMPANHAMENTO' => 1063],
+        'price_snapshot' => ['monthly_final' => '1157.13', 'one_time_final' => '0.00', 'items' => ['ACOMPANHAMENTO' => ['quantity' => 500, 'monthly' => '1157.13', 'one_time' => '0.00', 'implementation' => '0.00']]],
+        'monthly_final' => '1157.13',
+        'one_time_final' => '0.00',
+    ])->save();
+    $proposal->documents()->update(['service' => 'ACOMPANHAMENTO']);
+    v3027CommitTestJournal();
+    $remote = v3027FakePortal();
+    $publisher = app(ProposalCrmPublisherV3027::class);
+    expect($publisher->publish($actor, $proposal))->toBe('Negócio e itens de linha publicados no HubSpot.');
+    expect($remote->deal['properties']['amount'])->toBe('13885.56');
+    $remote->deal['properties']['amount'] = '1157.13';
+    $this->actingAs($actor)->post(route('proposals.crm-publish-v3027', $proposal), ['confirm_publish' => '1'])->assertRedirect(route('proposals.show', $proposal));
+    expect($remote->deal['properties']['amount'])->toBe('13885.56')->and($remote->amountPatches)->toBe(2);
+    expect($remote->dealPosts)->toBe(1)->and($remote->linePosts)->toBe(1);
+    $item = array_values($remote->items)[0]['properties'];
+    expect($item['price'])->toBe('1157.13')->and($item['recurringbillingfrequency'])->toBe('monthly');
+    expect($proposal->refresh()->monthly_final)->toBe('1157.13')->and($proposal->one_time_final)->toBe('0.00');
+    Mail::assertNothingSent();
+});
+
+it('V3032: publica PDF privado no negócio individual após os itens e mantém o total anual', function (): void {
+    config(['proposal_crm_v3027.attach_pdf' => true]);
+    $actor = v3027Actor();
+    $proposal = v3027Issued($actor);
+    v3027CommitTestJournal();
+    $remote = v3027FakePortal();
+    $remote->attachmentPath = '/Prospector/Propostas/'.$proposal->public_id.'/EC_1060.pdf';
+    $publisher = app(ProposalCrmPublisherV3027::class);
+    expect($publisher->publish($actor, $proposal))->toContain('PDF oficial anexado e confirmado');
+    expect($remote->dealPosts)->toBe(1)->and($remote->linePosts)->toBe(2)->and($remote->filePosts)->toBe(1)->and($remote->notePosts)->toBe(1)->and($remote->deal['properties']['amount'])->toBe('9882.38');
+    expect(DB::table(ProposalCrmPublisherV3027::STEPS)->where('step', 'pdf_note_v3032')->value('state'))->toBe('complete');
+    expect(DB::table(ProposalCrmPublisherV3027::STEPS)->where('step', 'pdf_note_v3032')->value('remote_id'))->toBe('40001');
+    expect($proposal->refresh()->status)->toBe('issued')->and($proposal->proposal_numbers)->toBe(['LICENCIAMENTO' => 1060]);
+    expect($publisher->publish($actor, $proposal))->toContain('PDF oficial confirmado');
+    expect($remote->dealPosts)->toBe(1)->and($remote->linePosts)->toBe(2)->and($remote->filePosts)->toBe(1)->and($remote->notePosts)->toBe(1);
+    Mail::assertNothingSent();
+});
+
+it('V3032: recupera 403 sem afetar negócio, itens, PDF original ou número', function (): void {
+    config(['proposal_crm_v3027.attach_pdf' => true]);
+    $actor = v3027Actor();
+    $proposal = v3027Issued($actor, true);
+    v3027CommitTestJournal();
+    $remote = v3027FakePortal();
+    $remote->attachmentPath = '/Prospector/Propostas/'.$proposal->public_id.'/EC_1060.pdf';
+    $remote->denyUpload = true;
+    $publisher = app(ProposalCrmPublisherV3027::class);
+    expect($publisher->publish($actor, $proposal))->toContain('Anexo HubSpot pendente')->toContain('files.write');
+    expect(DB::table(ProposalCrmPublisherV3027::PUBLICATIONS)->value('state'))->toBe('complete')->and($proposal->refresh()->status)->toBe('issued');
+    expect(DB::table(ProposalCrmPublisherV3027::STEPS)->where('step', 'pdf_file_v3032')->value('state'))->toBe('rejected');
+    expect($remote->notePosts)->toBe(0);
+    $remote->denyUpload = false;
+    expect($publisher->publish($actor, $proposal))->toContain('PDF oficial anexado e confirmado');
+    expect($remote->dealPosts)->toBe(1)->and($remote->linePosts)->toBe(1)->and($remote->filePosts)->toBe(2)->and($remote->notePosts)->toBe(1)->and($remote->deal['properties']['amount'])->toBe('7411.80');
+});
+
+it('V3032: recupera respostas perdidas de upload e nota sem repetir criações', function (): void {
+    config(['proposal_crm_v3027.attach_pdf' => true]);
+    $actor = v3027Actor();
+    $proposal = v3027Issued($actor, true);
+    v3027CommitTestJournal();
+    $remote = v3027FakePortal();
+    $remote->attachmentPath = '/Prospector/Propostas/'.$proposal->public_id.'/EC_1060.pdf';
+    $remote->loseFile = true;
+    $remote->loseNote = true;
+    $publisher = app(ProposalCrmPublisherV3027::class);
+    expect($publisher->publish($actor, $proposal))->toContain('Anexo HubSpot pendente');
+    expect(DB::table(ProposalCrmPublisherV3027::STEPS)->where('step', 'pdf_file_v3032')->value('state'))->toBe('sending')->and($remote->notePosts)->toBe(0);
+    expect($publisher->publish($actor, $proposal))->toContain('Anexo HubSpot pendente');
+    expect(DB::table(ProposalCrmPublisherV3027::STEPS)->where('step', 'pdf_note_v3032')->value('state'))->toBe('sending');
+    expect($publisher->publish($actor, $proposal))->toContain('PDF oficial confirmado');
+    expect($remote->dealPosts)->toBe(1)->and($remote->filePosts)->toBe(1)->and($remote->notePosts)->toBe(1)->and($remote->linePosts)->toBe(1);
+});
+
+it('V3032: não publica retroativamente e reaproveita anexo manual idêntico quando solicitado', function (): void {
+    $actor = v3027Actor();
+    $proposal = v3027Issued($actor, true);
+    v3027CommitTestJournal();
+    $remote = v3027FakePortal();
+    $publisher = app(ProposalCrmPublisherV3027::class);
+    expect($publisher->publish($actor, $proposal))->toBe('Negócio e itens de linha publicados no HubSpot.');
+    config(['proposal_crm_v3027.attach_pdf' => true]);
+    expect($publisher->publish($actor, $proposal))->toBe('Negócio e itens de linha já publicados no HubSpot.');
+    expect($remote->filePosts)->toBe(0)->and($remote->notePosts)->toBe(0);
+    $bytes = '%PDF-1.4 documento simulado';
+    $remote->files['33333'] = ['id' => '33333', 'access' => 'HIDDEN_PRIVATE', 'archived' => false, 'extension' => 'pdf', 'size' => strlen($bytes), 'fileMd5' => md5($bytes), 'name' => 'EC_1060', 'path' => '/manual/EC_1060.pdf'];
+    $remote->notes['44444'] = ['id' => '44444', 'archived' => false, 'properties' => ['hs_attachment_ids' => '33333']];
+    expect($publisher->publish($actor, $proposal, true))->toContain('PDF oficial confirmado');
+    expect($remote->filePosts)->toBe(0)->and($remote->notePosts)->toBe(0);
+    expect(DB::table(ProposalCrmPublisherV3027::STEPS)->where('step', 'pdf_note_v3032')->value('remote_id'))->toBe('44444');
+});
+
+it('V3032: bloqueia anexo de mesmo nome com conteúdo divergente sem sobrescrever nem duplicar', function (): void {
+    config(['proposal_crm_v3027.attach_pdf' => true]);
+    $actor = v3027Actor();
+    $proposal = v3027Issued($actor, true);
+    v3027CommitTestJournal();
+    $remote = v3027FakePortal();
+    $remote->files['33333'] = ['id' => '33333', 'access' => 'PRIVATE', 'archived' => false, 'extension' => 'pdf', 'size' => 123, 'fileMd5' => md5('outro'), 'name' => 'EC_1060', 'path' => '/manual/EC_1060.pdf'];
+    $remote->notes['44444'] = ['id' => '44444', 'archived' => false, 'properties' => ['hs_attachment_ids' => '33333']];
+    expect(app(ProposalCrmPublisherV3027::class)->publish($actor, $proposal))->toContain('sem conteúdo idêntico');
+    expect($remote->filePosts)->toBe(0)->and($remote->notePosts)->toBe(0)->and($remote->dealPosts)->toBe(1);
+    expect(DB::table(ProposalCrmPublisherV3027::PUBLICATIONS)->value('state'))->toBe('complete');
 });

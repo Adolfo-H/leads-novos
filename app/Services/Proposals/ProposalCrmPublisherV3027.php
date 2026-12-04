@@ -32,7 +32,7 @@ final class ProposalCrmPublisherV3027
     }
 
     /** Returns a user-facing message; local PDF issuance is not rolled back on CRM failure. */
-    public function publish(User $actor, EcProposal $proposal): string
+    public function publish(User $actor, EcProposal $proposal, bool $attachExisting = false): string
     {
         abort_unless($actor->isCommercialManager(), 403);
         $proposal = $proposal->fresh() ?? $proposal;
@@ -47,11 +47,13 @@ final class ProposalCrmPublisherV3027
             return 'Publicação no HubSpot em andamento. Confira o detalhe.';
         }
         $publication = null;
+        $alreadyComplete = false;
         try {
             $publication = DB::table(self::PUBLICATIONS)->where('proposal_id', $proposal->id)->first();
-            if ($publication?->state === 'complete') {
-                return 'Negócio e itens de linha já publicados no HubSpot.';
-            }
+            // EC_DEAL_AMOUNT_V3031: completed publications can verify their amount, but never create again.
+            $alreadyComplete = $publication?->state === 'complete';
+            // EC_ANNUAL_AMOUNT_V3031B: only an existing journal may migrate a V30.31 subtotal.
+            $hadPublication = $publication !== null;
             if (ProposalCrmDecisionV309::detail((int) $proposal->id)['mode'] === 'none') {
                 throw new RuntimeException('Gestor confirmou ausência de negócio. Remova essa decisão antes de publicar.');
             }
@@ -92,7 +94,15 @@ final class ProposalCrmPublisherV3027
                 throw new RuntimeException('Plano de publicação inválido.');
             }
             // Explicit selected deal: verify primary/sole association, and never overwrite existing items.
-            if ($publication->selected_deal_external_id !== null) {
+            if ($alreadyComplete) {
+                $dealId = $this->remoteId($publication->deal_external_id);
+                if ($dealId === null || ($publication->selected_deal_external_id !== null && (string) $publication->selected_deal_external_id !== $dealId)) {
+                    throw new RuntimeException('Negócio concluído sem identidade confirmada. Nenhuma criação será repetida.');
+                }
+                if ($publication->selected_deal_external_id === null && (string) $this->step($publication, 'deal')->remote_id !== $dealId) {
+                    throw new RuntimeException('ID do negócio diverge do diário de publicação.');
+                }
+            } elseif ($publication->selected_deal_external_id !== null) {
                 $dealId = (string) $publication->selected_deal_external_id;
             } else {
                 $dealId = $this->createDeal($publication, $companyId, $plan, $actor);
@@ -117,18 +127,24 @@ final class ProposalCrmPublisherV3027
                     throw new RuntimeException('Negócio já contém itens de linha de outra origem. Nenhum item será sobrescrito. Confira antes de prosseguir.');
                 }
             }
+            if (! $alreadyComplete) {
+                foreach ($plan['items'] as $step => $props) {
+                    if (! is_string($step) || ! is_array($props)) {
+                        throw new RuntimeException('Item congelado inválido.');
+                    }
+                    $this->publishLine($publication, $dealId, $step, $props, $remoteItems);
+                }
+            }
+            // Confirm every item by ID, association and financial values before recording success.
+            $finalItems = $this->dealItems($dealId);
             foreach ($plan['items'] as $step => $props) {
                 if (! is_string($step) || ! is_array($props)) {
                     throw new RuntimeException('Item congelado inválido.');
                 }
-                $this->publishLine($publication, $dealId, $step, $props, $remoteItems);
-            }
-            // Confirm every item by ID, association and financial values before recording success.
-            $finalItems = $this->dealItems($dealId);
-            foreach ($plan['items'] as $props) {
                 $matches = $this->matchingLines($finalItems, $props);
-                if (count($matches) !== 1) {
-                    throw new RuntimeException('Itens ainda não confirmados no HubSpot. Use Verificar / continuar publicação.');
+                $journalStep = $this->step($publication, $step);
+                if (count($matches) !== 1 || $journalStep->state !== 'complete' || (string) $journalStep->remote_id !== $matches[0]) {
+                    throw new RuntimeException('Itens ainda não confirmados no HubSpot. Use Verificar / continuar publicação; nenhuma criação concluída será repetida.');
                 }
             }
             if (count($finalItems) !== count($plan['items'])) {
@@ -136,16 +152,35 @@ final class ProposalCrmPublisherV3027
             }
             // V30.29: confirm selected deals after checking all their items.
             $this->recordLink($actor, $proposal, $company, $dealId, $remoteDeal);
+            $this->syncDealAmountV3031($proposal, $companyId, $dealId, $plan['items'], $hadPublication);
             DB::table(self::PUBLICATIONS)->where('id', $publication->id)->update(['state' => 'complete', 'error' => null, 'updated_at' => now()]);
 
-            return 'Negócio e itens de linha publicados no HubSpot.';
+            // EC_CRM_PDF_V3032: financial publication is already complete; attachment is a separate recoverable step.
+            $message = $alreadyComplete ? 'Negócio e itens de linha já publicados no HubSpot.' : 'Negócio e itens de linha publicados no HubSpot.';
+            if (ProposalCrmAttachmentV3032::enabled() && ProposalCrmAttachmentV3032::individual($proposal)) {
+                try {
+                    $publicationId = (int) $publication->id;
+                    if ($attachExisting || ProposalCrmAttachmentV3032::scheduled($publicationId)) {
+                        $message = trim($message.' '.app(ProposalCrmAttachmentV3032::class)->attempt($actor, $proposal, $publicationId, $dealId));
+                    }
+                } catch (Throwable) {
+                    $message .= ' PDF original preservado. Anexo HubSpot pendente; use Verificar PDF.';
+                }
+            }
+
+            return $message;
         } catch (Throwable $e) {
             // Never expose raw HTTP payloads, credentials, or stack traces.
             $message = $e instanceof RuntimeException && ! ($e instanceof QueryException)
                 ? mb_substr($e->getMessage(), 0, 650) : 'Falha ao comunicar ou registrar a publicação. Confira o status e tente verificar novamente.';
             if ($publication !== null) {
                 try {
-                    DB::table(self::PUBLICATIONS)->where('id', $publication->id)->where('state', '!=', 'complete')->update(['state' => 'pending', 'error' => $message, 'updated_at' => now()]);
+                    if ($alreadyComplete) {
+                        // Keep the completed item journal; a value discrepancy is not a reason to recreate lines.
+                        DB::table(self::PUBLICATIONS)->where('id', $publication->id)->where('state', 'complete')->update(['error' => $message, 'updated_at' => now()]);
+                    } else {
+                        DB::table(self::PUBLICATIONS)->where('id', $publication->id)->where('state', '!=', 'complete')->update(['state' => 'pending', 'error' => $message, 'updated_at' => now()]);
+                    }
                 } catch (Throwable) {
                     // The step's durable sending flag remains the protection against duplicate creates.
                 }
@@ -155,6 +190,50 @@ final class ProposalCrmPublisherV3027
         } finally {
             $lock->release();
         }
+    }
+
+    /** @param array<array-key, mixed> $items */
+    private function syncDealAmountV3031(EcProposal $proposal, string $companyId, string $dealId, array $items, bool $hadPublication): void
+    {
+        $fresh = $proposal->fresh();
+        if ($fresh === null || ! $this->eligible($fresh) || ProposalCrmDecisionV309::detail((int) $fresh->id)['mode'] === 'none') {
+            throw new RuntimeException('Proposta mudou durante a publicação. Valor preservado.');
+        }
+        $monthly = $fresh->getAttribute('monthly_final');
+        $once = $fresh->getAttribute('one_time_final');
+        $expected = ProposalCrmPlanV3027::dealAmountV3031($items, $monthly, $once);
+        // Known V30.31 amount = one monthly charge plus the one-time charges.
+        $legacy = $hadPublication ? ProposalCrmPlanV3027::money(ProposalCrmPlanV3027::cents($monthly) + ProposalCrmPlanV3027::cents($once)) : null;
+        $localDeal = HubSpotDeal::query()->where('hubspot_id', $dealId)->first();
+        $company = $fresh->hubspot_company_id ? HubSpotCompany::query()->find($fresh->hubspot_company_id) : null;
+        if ($localDeal === null || (int) $fresh->hubspot_deal_id !== (int) $localDeal->id || $this->remoteId($company?->getAttribute('hubspot_id')) !== $companyId) {
+            throw new RuntimeException('Vínculo do negócio mudou. Valor preservado.');
+        }
+        if (DB::table(self::PUBLICATIONS)->where('deal_external_id', $dealId)->where('proposal_id', '!=', $fresh->id)->exists()
+            || EcProposal::query()->where('hubspot_deal_id', $localDeal->id)->where('id', '!=', $fresh->id)->whereNull('parent_id')->whereNotIn('status', ['draft', 'generation_failed'])->exists()) {
+            throw new RuntimeException('Negócio compartilhado por outras propostas. Valor preservado.');
+        }
+        $this->verifyCompany($dealId, $companyId);
+        $remote = $this->readDeal($dealId);
+        $this->verifyOpenBrl($remote);
+        $action = ProposalCrmPlanV3027::amountActionV3031($remote['properties']['amount'] ?? null, $expected, $legacy);
+        if (in_array($action, ['fill', 'upgrade'], true)) {
+            try {
+                $response = $this->client()->patch($this->url('/crm/v3/objects/deals/'.rawurlencode($dealId)), ['properties' => ['amount' => $expected]]);
+            } catch (Throwable) {
+                throw new RuntimeException('Resposta da atualização do valor não confirmada. Verifique novamente; nenhum item será recriado.');
+            }
+            if (! $response->successful()) {
+                throw new RuntimeException('Valor do negócio não confirmado (HTTP '.$response->status().'). Confira crm.objects.deals.write e tente verificar novamente.');
+            }
+            $remote = $this->readDeal($dealId);
+            $this->verifyOpenBrl($remote);
+        }
+        if (ProposalCrmPlanV3027::amountActionV3031($remote['properties']['amount'] ?? null, $expected, $legacy) !== 'keep') {
+            throw new RuntimeException('Valor do negócio ainda não confirmado pelo HubSpot.');
+        }
+        // Update only the confirmed amount in the local mirror; do not touch stage, owner or dates.
+        HubSpotDeal::query()->where('id', $localDeal->id)->update(['amount' => $expected]);
     }
 
     /** A CRM stage sync is independent of the line-item write permission. */
@@ -265,6 +344,10 @@ final class ProposalCrmPublisherV3027
             }
             foreach ($keys as $key) {
                 DB::table(self::STEPS)->insert(['publication_id' => $id, 'step' => $key, 'state' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
+            }
+
+            if (ProposalCrmAttachmentV3032::enabled() && ProposalCrmAttachmentV3032::individual($proposal)) {
+                ProposalCrmAttachmentV3032::initialize((int) $id);
             }
 
             return DB::table(self::PUBLICATIONS)->where('id', $id)->firstOrFail();
@@ -409,7 +492,7 @@ final class ProposalCrmPublisherV3027
     /** @return array<string,mixed> */
     private function readDeal(string $id): array
     {
-        $data = $this->read('/crm/v3/objects/deals/'.rawurlencode($id).'?properties=dealname,description,pipeline,dealstage,hs_is_closed,deal_currency_code');
+        $data = $this->read('/crm/v3/objects/deals/'.rawurlencode($id).'?properties=dealname,description,pipeline,dealstage,hs_is_closed,deal_currency_code,amount');
         if ($this->remoteId($data['id'] ?? null) !== $id) {
             throw new RuntimeException('Identidade do negócio remoto divergente.');
         }
