@@ -317,3 +317,10 @@ Schedule::command('contacts:wa-public:reconcile --apply')->dailyAt('04:45')
 // EC_WA_PUBLIC_CHANNELS_V13: vincula evidências a empresas explicitamente cadastradas.
 Schedule::command('contacts:wa-public:register-channels')->dailyAt('05:05')
     ->timezone('America/Sao_Paulo')->onOneServer()->withoutOverlapping();
+
+// EC_TEAM_AGENDA_V3035 — opt-in, sem modificar as agendas externas.
+Schedule::command('agenda:sincronizar')
+    ->everyFifteenMinutes()
+    ->onOneServer()
+    ->withoutOverlapping(60)
+    ->when(fn (): bool => (bool) config('agenda_v3035.auto_sync'));

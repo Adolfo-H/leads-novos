@@ -1,3 +1,4 @@
+{{-- EC_DETAIL_V3033 --}}
 {{-- EC_PROPOSAL_CRM_V3027 --}}
 @if($proposal->origin !== 'imported' && ($proposal->getAttribute('license_setup_waived') || $proposal->getAttribute('crm_publish')))
     <section class="ecp-panel" aria-label="Condições especiais e publicação CRM">
@@ -29,7 +30,7 @@
                     @endif
                 </div>
                 @if($steps3027->isNotEmpty())
-                    <dl class="ecp-facts">@foreach($steps3027 as $step3027)<div><dt>{{ match($step3027->step) {'pdf_file_v3032'=>'Arquivo PDF privado','pdf_note_v3032'=>'Anexo PDF no negócio',default=>str_replace('_',' ', $step3027->step)} }}</dt><dd>{{ match($step3027->state) {'complete'=>'Confirmado','sending'=>'Enviado · conferir resposta','rejected'=>'Recusado · corrigir configuração',default=>'Pendente'} }} @if($step3027->remote_id) · #{{ $step3027->remote_id }} @endif</dd></div>@endforeach</dl>
+                    <dl class="ecp-facts">@foreach($steps3027 as $step3027)<div><dt>{{ match($step3027->step) {'deal'=>'Negócio','pdf_file_v3032'=>'Arquivo PDF privado','pdf_note_v3032'=>'Anexo PDF no negócio',default=>str_replace(['_monthly','_setup','_once','_'],[' · mensalidade',' · implantação',' · avulso',' '], $step3027->step)} }}</dt><dd>{{ match($step3027->state) {'complete'=>'Confirmado','sending'=>'Enviado · conferir resposta','rejected'=>'Recusado · corrigir configuração',default=>'Pendente'} }} @if($step3027->remote_id) · #{{ $step3027->remote_id }} @endif</dd></div>@endforeach</dl>
                 @endif
                 {{-- EC_CRM_PDF_V3032 --}}
                 @if($pdfEligible3032)
@@ -56,8 +57,10 @@
                 @endif
                 {{-- EC_DEAL_AMOUNT_V3031 --}}
                 {{-- EC_ANNUAL_AMOUNT_V3031B --}}
+                <details class="ecp-disclosure ecp-spaced ecpd-advanced-v3033"><summary>Regras de publicação e segurança</summary><div>
                 <p class="ecp-sub ecp-spaced">Valor do negócio: total comercial padrão de 12 meses (12 mensalidades + pagamentos únicos). Valores antigos iguais ao subtotal da V30.31 podem ser corrigidos na conferência; outros valores já preenchidos são preservados.</p>
                 <p class="ecp-sub ecp-spaced">Cada nova proposta individual tem seu próprio negócio e itens de linha. Propostas combinadas já emitidas antes da V30.28 conservam o vínculo anterior. Itens de origem desconhecida não são sobrescritos. Respostas incertas de criação não são repetidas automaticamente.</p>
+                </div></details>
             @endif
         @elseif($proposal->parent_id)
             <p class="ecp-sub">Revisões não criam novos negócios ou itens automaticamente.</p>

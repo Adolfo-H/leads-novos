@@ -178,6 +178,15 @@
                     >
                         Propostas Comerciais
                     </flux:sidebar.item>
+                    {{-- EC_TEAM_AGENDA_V3035 --}}
+                    @if (auth()->user()?->isCommercialManager())
+                        <flux:sidebar.item icon="calendar-days"
+                            :href="route('agenda.index')"
+                            :current="request()->routeIs('agenda.*')"
+                            class="ec-nav-item">
+                            Agenda
+                        </flux:sidebar.item>
+                    @endif
                 </flux:sidebar.group>
             @endif
 
@@ -238,6 +247,7 @@
             request()->routeIs('contacts.*') => 'Contatos',
             request()->routeIs('campaigns.*') => 'Campanhas',
             request()->routeIs('proposals.*') => 'Propostas Comerciais',
+            request()->routeIs('agenda.*') => 'Agenda',
             request()->routeIs('imports.*') => 'Importações',
             request()->routeIs(
                 'profile.edit',

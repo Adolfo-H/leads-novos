@@ -1,3 +1,4 @@
+{{-- EC_DETAIL_V3033 --}}
 {{-- EC_DETAIL_LAYOUT_V3022 --}}
 {{-- EC_EXCLUSIVE_NO_HUBSPOT_V3014 --}}
 @php
@@ -198,12 +199,18 @@
 {{-- EC_INDIVIDUAL_DECISION_V3018 --}}
 @include('proposals.historical.styles-v2')
 @include('proposals.detail-styles-v3022')
-<div class="ecp-history ecp-detail-v3022" data-proposal-detail-v3022="historical">
+@include('proposals.detail-style-v3033')
+<div class="ecp-history ecp-detail-v3022 ecpd-v3033" data-detail-layout-v3033="historical" data-proposal-detail-v3022="historical">
     <div class="ecp-detail-top">
         <div class="ecpd-heading">
             <a class="ecp-link" href="{{ url('/propostas') }}">← Todas as propostas</a>
-            <div class="ecp-detail-title">{{ str_replace('_',' ',(string)$title) }}</div>
+            <div class="ecpd-identity-v3033">
+                <span class="ecpd-document-icon-v3033" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg></span>
+                <div class="ecpd-title-copy-v3033">
+                    <h1 class="ecp-detail-title">{{ str_replace('_',' ',(string)$title) }}</h1>
             <div class="ecpd-meta">@include('proposals.detail-status-v3022',['detailState3022'=>$effectiveV30,'detailLabel3022'=>($effectiveV30 === 'accepted' && $formal ? 'Aceita formalmente' : ($priorCrmV29 ? 'Aceite anterior · conferir anexo' : (\App\Services\Proposals\ProposalCommercialStatusV30::LABELS[$effectiveV30] ?? $effectiveV30)))])<span class="ecpd-origin">Importada</span><span class="ecp-sub">{{ $reviewV24['client'] ?? $identity['client_legal_name'] ?? $histProposal->client_name }} @if(!empty($implantationV306['cover_number'])) · EC {{ $implantationV306['cover_number'] }} @elseif($reviewV24) · {{ $reviewV24['cover_number'] === 'Não informado' ? 'Sem numeração na capa' : 'EC '.$reviewV24['cover_number'] }} @elseif(!empty($numberV10['document_number'])) · EC {{ $numberV10['document_number'] }} @elseif($histInfo?->historic_number) · EC {{ $histInfo->historic_year }} / {{ $histInfo->historic_number }} @endif</span></div>
+                </div>
+            </div>
         </div>
         <div class="ecpd-actions">
             @if($histDocs->first())<a class="ecp-btn ecp-btn-primary" href="{{ route('proposals.document',[$histProposal,$histDocs->first()->id]) }}">Baixar documento original</a>@endif
@@ -379,6 +386,8 @@
             </div>
             @include('proposals.individual-decision-v3018',['individualProposal3018'=>$histProposal])
             @include('proposals.activity-history-v305',['versionsV304'=>collect([$histProposal]),'proposal'=>$histProposal,'namesV304'=>$serviceNames,'portal'=>(string) config('services.hubspot.portal_id', '')])
+        </aside>
+        <section class="ecpd-management-v3033" aria-label="Auditoria e evidências">
     <details class="ecp-disclosure"><summary>Histórico auditável do cadastro</summary><div style="padding:0 16px 16px">
         @foreach($histProposal->events as $event)<p class="ecp-sub">{{ $event->event }} · {{ $event->created_at?->timezone('America/Sao_Paulo')->format('d/m/Y H:i') }} @if($event->actor_id)· Usuário #{{ $event->actor_id }}@endif</p>@endforeach
     </div></details>
@@ -394,6 +403,6 @@
             @if($histInfo?->calculation)<pre class="ecp-raw">{{ $histInfo->calculation }}</pre>@else<p class="ecp-sub">Sem trecho extraído.</p>@endif
         </div>
     </details>
-        </aside>
+        </section>
     </div>
 </div>

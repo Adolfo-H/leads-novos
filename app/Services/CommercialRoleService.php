@@ -13,18 +13,10 @@ final class CommercialRoleService
         User $target,
         string $role,
     ): User {
-        if (
-            ! in_array(
-                $role,
-                [
-                    User::ROLE_MANAGER,
-                    User::ROLE_SELLER,
-                ],
-                true
-            )
-        ) {
+        // EC_TEAM_AGENDA_V3035: o perfil vendedor não pode mais ser atribuído.
+        if ($role !== User::ROLE_MANAGER) {
             throw new DomainException(
-                'Perfil comercial inválido.'
+                'O perfil comercial único é Gestor.'
             );
         }
 
@@ -115,31 +107,6 @@ final class CommercialRoleService
                     return $lockedTarget;
                 }
 
-                if (
-                    $lockedTarget
-                        ->isCommercialManager()
-                    && $role
-                        === User::ROLE_SELLER
-                    && $lockedActor->id
-                        === $lockedTarget->id
-                ) {
-                    throw new DomainException(
-                        'Você não pode remover seu próprio perfil de gestor.'
-                    );
-                }
-
-                /*
-                 * Se o alvo é outro gestor,
-                 * o actor bloqueado continua
-                 * sendo gestor.
-                 *
-                 * Portanto sempre permanece
-                 * pelo menos um gestor após
-                 * a alteração.
-                 *
-                 * Não usamos COUNT(*) FOR UPDATE,
-                 * combinação inválida no PostgreSQL.
-                 */
                 $lockedTarget
                     ->forceFill([
                         'commercial_role' => $role,

@@ -328,7 +328,7 @@ it('allows a manager to change another user commercial role', function () {
     );
 });
 
-it('prevents a manager from removing their own manager access', function () {
+it('prevents assignment of the retired seller role', function () {
     $manager =
         User::factory()
             ->create([
@@ -347,7 +347,7 @@ it('prevents a manager from removing their own manager access', function () {
         )
     )->toThrow(
         DomainException::class,
-        'Você não pode remover seu próprio perfil de gestor.'
+        'O perfil comercial único é Gestor.'
     );
 });
 

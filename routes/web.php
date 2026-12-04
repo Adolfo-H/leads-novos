@@ -26,6 +26,7 @@ use App\Http\Controllers\ProposalExtrasV28Controller;
 use App\Http\Controllers\ProposalIndividualDecisionV3018Controller;
 use App\Http\Controllers\ProposalListActionsV308Controller;
 use App\Http\Controllers\ProposalToolsV3030Controller;
+use App\Http\Controllers\TeamAgendaV3035Controller;
 use App\Http\Controllers\WhatsappOperationsHttpController;
 use App\Http\Controllers\WhatsappPairHttpController;
 use App\Http\Controllers\WhatsappPublicApprovalHttpController;
@@ -348,4 +349,14 @@ Route::middleware(['auth', 'verified', 'commercial.workspace'])->group(function 
     // EC_PROPOSAL_LIST_ACTIONS_V308
     Route::post('/propostas/{proposal}/arquivar', [ProposalListActionsV308Controller::class, 'archive'])->whereNumber('proposal')->middleware('throttle:30,1')->name('proposals.list-archive-v308');
     Route::get('/propostas/{proposal}/documentos/{document}', [EcProposalsController::class, 'download'])->whereNumber('proposal')->whereNumber('document')->name('proposals.document');
+});
+
+// EC_TEAM_AGENDA_V3035 — conexões delegadas e compartilhamento somente pelo titular.
+Route::middleware(['auth', 'verified', 'commercial.manager'])->prefix('agenda')->name('agenda.')->group(function (): void {
+    Route::get('/', [TeamAgendaV3035Controller::class, 'index'])->name('index');
+    Route::post('/conectar/{provider}', [TeamAgendaV3035Controller::class, 'connect'])->whereIn('provider', ['google', 'microsoft'])->middleware('throttle:10,1')->name('connect');
+    Route::get('/conectar/{provider}/retorno', [TeamAgendaV3035Controller::class, 'callback'])->whereIn('provider', ['google', 'microsoft'])->middleware('throttle:20,1')->name('callback');
+    Route::post('/calendarios/{calendar}/compartilhar', [TeamAgendaV3035Controller::class, 'sharing'])->whereNumber('calendar')->middleware('throttle:30,1')->name('sharing');
+    Route::post('/contas/{account}/sincronizar', [TeamAgendaV3035Controller::class, 'sync'])->whereNumber('account')->middleware('throttle:5,1')->name('sync');
+    Route::post('/contas/{account}/desconectar', [TeamAgendaV3035Controller::class, 'disconnect'])->whereNumber('account')->middleware('throttle:10,1')->name('disconnect');
 });

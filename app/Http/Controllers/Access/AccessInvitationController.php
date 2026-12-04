@@ -57,7 +57,7 @@ class AccessInvitationController extends Controller
                 'password' => $data['password'],
             ]);
             $user->forceFill([
-                'commercial_role' => User::ROLE_SELLER,
+                'commercial_role' => User::ROLE_MANAGER,
                 // O token de uso único entregue ao e-mail comprova o domínio da caixa.
                 'email_verified_at' => now(),
             ])->save();
