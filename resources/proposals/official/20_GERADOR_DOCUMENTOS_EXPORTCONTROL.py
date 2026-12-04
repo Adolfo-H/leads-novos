@@ -526,7 +526,13 @@ def create_proposals(data, outdir: Path):
         m = dict(common)
         if service == "LICENCIAMENTO":
             liq, rows = tier_calc(avg, prices[service]["faixas"])
-            impl = q2(liq * D("4"))
+            # EC_SETUP_WAIVER_V3027
+            standard_impl = q2(liq * D("4"))
+            waived = data.get("condicoes", {}).get("implantacao_isenta") is True
+            waiver_reason = str(data.get("condicoes", {}).get("implantacao_motivo") or "").strip()
+            if waived and (not waiver_reason or len(waiver_reason) > 240):
+                raise ValueError("Isenção de implantação sem motivo válido")
+            impl = D("0.00") if waived else standard_impl
             g = gross_up(liq, rates)
             gi = gross_up(impl, rates)
             m.update(
@@ -560,6 +566,8 @@ def create_proposals(data, outdir: Path):
                 "valor_mensal_final": str(g["final"]),
                 "implantacao_liquida": str(impl),
                 "implantacao_final": str(gi["final"]),
+                **({"implantacao_isenta": True, "implantacao_motivo": waiver_reason,
+                    "implantacao_original_final": str(gross_up(standard_impl, rates)["final"])} if waived else {}),
             }
         elif service == "ACOMPANHAMENTO":
             liq, rows = tier_calc(avg, prices[service]["faixas"])
@@ -567,7 +575,7 @@ def create_proposals(data, outdir: Path):
             lic_id = (
                 proposal_id("LICENCIAMENTO", year, int(nums["LICENCIAMENTO"]), rev)
                 if "LICENCIAMENTO" in nums
-                else "LICENCIAMENTO ATIVO - CONFIRMADO"
+                else (data.get("retroativas", {}).get("licenciamento_relacionado") or "LICENCIAMENTO ATIVO - CONFIRMADO")
             )
             m.update(
                 {
@@ -603,6 +611,8 @@ def create_proposals(data, outdir: Path):
             liq, rows = tier_calc(qtyr, prices[service]["faixas"])
             g = gross_up(liq, rates)
             status = r["licenciamento_status"]
+            if status == "NAO_ATIVO" and "LICENCIAMENTO" in services:
+                status = "SERA_CONTRATADO_NESTE_PEDIDO"
             block = ""
             impl_liq = D("0")
             impl_final = D("0")
@@ -620,6 +630,10 @@ def create_proposals(data, outdir: Path):
                 "NAO_ATIVO": "Não ativo",
                 "SERA_CONTRATADO_NESTE_PEDIDO": "Contratado neste mesmo pedido",
             }[status]
+            # EC_PROPOSAL_SPLIT_V3028 — do not assert a contract has already been signed.
+            related_license_ref = r.get("licenciamento_relacionado")
+            if status == "SERA_CONTRATADO_NESTE_PEDIDO" and related_license_ref:
+                status_label = "Previsto em proposta de Licenciamento relacionada"
             m.update(
                 {
                     "{{ID_PROPOSTA_RETROATIVAS}}": pid,
@@ -652,10 +666,23 @@ def create_proposals(data, outdir: Path):
                 "implantacao_liquida": str(impl_liq),
                 "implantacao_final": str(impl_final),
                 "licenciamento_status": status_label,
+                **({"licenciamento_relacionado": related_license_ref} if related_license_ref else {}),
                 "prazo": m["{{PRAZO_RETRO_TEXTO}}"],
             }
 
-        html = replace_all((ROOT / template).read_text(encoding="utf-8"), m)
+        template_html = (ROOT / template).read_text(encoding="utf-8")
+        if service == "LICENCIAMENTO" and calc.get("implantacao_isenta"):
+            # Do not leave contradictory charging language in the issued proposal.
+            changes = {
+                "Investimento único de implantação": "Implantação isenta nesta proposta",
+                "Quatro mensalidades líquidas, com gross-up calculado separadamente.": "Implantação isenta por condição comercial específica.",
+                "a implantação será faturada no ato da contratação.": "não haverá cobrança de implantação nesta proposta.",
+            }
+            for old_text, new_text in changes.items():
+                if template_html.count(old_text) != 1:
+                    raise RuntimeError("Modelo de licenciamento incompatível com a isenção: " + old_text)
+                template_html = template_html.replace(old_text, new_text, 1)
+        html = replace_all(template_html, m)
         ensure_no_markers(html, template)
         html_path = work / f"{pid}.html"
         html_path.write_text(html, encoding="utf-8")

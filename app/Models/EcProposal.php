@@ -15,7 +15,7 @@ final class EcProposal extends Model
     {
         return [
             'service_codes' => 'array', 'proposal_numbers' => 'array', 'accepted_services' => 'array',
-            'price_snapshot' => 'array', 'issued_on' => 'date:Y-m-d',
+            'price_snapshot' => 'array', 'license_setup_waived' => 'boolean', 'crm_publish' => 'boolean', 'issued_on' => 'date:Y-m-d',
             'price_date' => 'date:Y-m-d', 'issued_at' => 'datetime',
             'recurring_from' => 'date:Y-m-d', 'recurring_to' => 'date:Y-m-d',
             'retro_from' => 'date:Y-m-d', 'retro_to' => 'date:Y-m-d',

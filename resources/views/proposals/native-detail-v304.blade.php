@@ -131,7 +131,10 @@
             </div>
             @include('proposals.individual-decision-v3018',['individualProposal3018'=>$proposal])
     @include('proposals.activity-history-v305')
-    @include('proposals.native-actions-v304')
+    @include('proposals.onedrive-v3030')
+    @include('proposals.split-group-v3028')
+     @include('proposals.crm-publication-v3027')
+     @include('proposals.native-actions-v304')
     <details class="ecp-disclosure"><summary>Histórico auditável desta versão</summary><div class="ecp-block" style="padding:12px">@foreach($proposal->events as $event)<div class="ecp-doc"><div><strong>{{ $event->event }}</strong><span class="ecp-sub">{{ $event->created_at?->timezone('America/Sao_Paulo')->format('d/m/Y H:i') }}</span></div><span class="ecp-sub">{{ $event->actor_id ? 'Usuário #'.$event->actor_id : 'Sistema' }}</span></div>@endforeach</div></details>
         </aside>
     </div>
