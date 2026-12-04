@@ -1,4 +1,7 @@
 duckdb>=1.3,<2
-fastapi>=0.116,<1
+fastapi==0.165.1
 uvicorn[standard]>=0.35,<1
 requests>=2.32,<3
+
+# Compatibilidade com a API de logs utilizada pelo FastAPI.
+opentelemetry-api==1.45.3

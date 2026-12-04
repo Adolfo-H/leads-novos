@@ -17,7 +17,7 @@ final class ProposalCrmPublishV3027Controller extends Controller
         abort_unless($publisher->eligible($proposal), 422);
         $request->validate(['confirm_publish' => ['accepted']]);
 
-        $message = $publisher->publish($actor, $proposal);
+        $message = $publisher->publish($actor, $proposal, $request->boolean('confirm_attach_pdf'));
         if ($proposal->status === 'sent') {
             $message = trim($message.' '.$publisher->syncSent($actor, $proposal));
         }
