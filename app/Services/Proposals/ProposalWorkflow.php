@@ -34,6 +34,19 @@ final class ProposalWorkflow
                 throw ValidationException::withMessages(['service_codes' => 'Uma revisão mantém os mesmos serviços. Para novo escopo, duplique como nova proposta com nova numeração.']);
             }
         }
+        // EC_PROPOSAL_SPLIT_V3028: group members remain independent single-service records.
+        ProposalSplitV3028::preserveScope($proposal, $values);
+        if ($proposal !== null && ProposalSplitV3028::relatedLicense($proposal) !== null) {
+            $values['related_license'] = true;
+            $values['license_status'] = 'SERA_CONTRATADO_NESTE_PEDIDO';
+        } else {
+            $values['related_license'] = false;
+        }
+        // EC_SETUP_WAIVER_V3027: condition per proposal, never edits the catalog.
+        $values = array_replace($values, ProposalSetupV3027::terms(array_replace($proposal?->only(['license_setup_waived', 'license_setup_reason']) ?? [], $values)));
+        if (in_array('LICENCIAMENTO', $services, true) && in_array('RETROATIVAS', $services, true) && ($values['license_status'] ?? 'NAO_ATIVO') === 'NAO_ATIVO') {
+            $values['license_status'] = 'SERA_CONTRATADO_NESTE_PEDIDO';
+        }
         // EC_PERIOD_REFERENCE_V30_3: use the previous 12 complete calendar months only when both dates are blank.
         if (array_intersect($services, ['LICENCIAMENTO', 'ACOMPANHAMENTO']) !== []
             && (int) ($values['recurring_total'] ?? 0) > 0
@@ -78,6 +91,9 @@ final class ProposalWorkflow
             'payment_days' => (int) ($values['payment_days'] ?? 10),
             'sales_responsible' => trim((string) ($values['sales_responsible'] ?? '')) ?: null,
             'notes' => trim((string) ($values['notes'] ?? '')) ?: null,
+            'license_setup_waived' => $values['license_setup_waived'],
+            'license_setup_reason' => $values['license_setup_reason'],
+            'crm_publish' => ! $proposal?->parent_id && in_array($values['crm_publish'] ?? $proposal?->getAttribute('crm_publish') ?? false, [true, 1, '1'], true),
             'price_snapshot' => $quote,
             'monthly_final' => $quote['monthly_final'] ?? null,
             'one_time_final' => $quote['one_time_final'] ?? null,
@@ -166,6 +182,10 @@ final class ProposalWorkflow
                     throw ValidationException::withMessages(['proposal' => 'Existe uma revisão mais recente. Abra essa versão antes de emitir.']);
                 }
             }
+            if (ProposalSplitV3028::needsSplit($locked)) {
+                throw ValidationException::withMessages(['proposal' => 'Emita pelo formulário para separar os serviços em propostas independentes.']);
+            }
+            $relatedLicenseV3028 = ProposalSplitV3028::relatedLicense($locked, true);
             $this->assertComplete($locked);
             if ($locked->status === 'draft') {
                 $quote = app(ProposalPricing::class)->quote([
@@ -178,6 +198,9 @@ final class ProposalWorkflow
                     'nfse_cnpj_count' => $locked->getAttribute('nfse_cnpj_count'),
                     'nfse_total' => $locked->getAttribute('nfse_total'),
                     'license_status' => $locked->license_status,
+                    'related_license' => $relatedLicenseV3028 !== null,
+                    'license_setup_waived' => (bool) $locked->getAttribute('license_setup_waived'),
+                    'license_setup_reason' => $locked->getAttribute('license_setup_reason'),
                 ]);
                 if ($locked->parent_id !== null) {
                     $parent = EcProposal::query()->whereKey($locked->parent_id)->lockForUpdate()->firstOrFail();
@@ -188,6 +211,9 @@ final class ProposalWorkflow
                     $locked->setAttribute('proposal_numbers', $parent->proposal_numbers);
                 } else {
                     $locked->setAttribute('proposal_numbers', $this->reserveNumbers($locked));
+                }
+                if ($relatedLicenseV3028 !== null) {
+                    $quote['related_license_reference'] = ProposalSplitV3028::reference($locked);
                 }
                 $locked->setAttribute('price_snapshot', $quote);
                 $locked->monthly_final = $quote['monthly_final'];
@@ -220,7 +246,15 @@ final class ProposalWorkflow
             ]);
         }
 
+        // EC_ONEDRIVE_V3030: independent from PDF generation and from CRM publication.
+        app(ProposalOneDriveV3030::class)->afterIssue($actor, $proposal);
+
         return $proposal->fresh() ?? $proposal;
+    }
+
+    public function assertCompleteForSplitV3028(EcProposal $proposal): void
+    {
+        $this->assertComplete($proposal);
     }
 
     private function assertComplete(EcProposal $proposal): void
@@ -324,6 +358,7 @@ final class ProposalWorkflow
                     'inicio' => self::formatDate($proposal->retro_from, 'd/m/Y'),
                     'fim' => self::formatDate($proposal->retro_to, 'd/m/Y'),
                     'licenciamento_status' => $proposal->license_status ?: 'NAO_ATIVO',
+                    'licenciamento_relacionado' => $quote['related_license_reference'] ?? null,
                     'prazo' => $proposal->retro_deadline ?: '',
                 ],
                 'condicoes' => [
@@ -331,6 +366,8 @@ final class ProposalWorkflow
                     'pagamento_dias' => (int) $proposal->payment_days,
                     'responsavel_comercial' => $proposal->sales_responsible ?: '',
                     'observacoes' => $proposal->notes ?: '',
+                    'implantacao_isenta' => (bool) $proposal->getAttribute('license_setup_waived'),
+                    'implantacao_motivo' => (string) $proposal->getAttribute('license_setup_reason'),
                     'revisao' => $proposal->revision > 0 ? 'REV'.$proposal->revision : '',
                 ],
             ];
@@ -354,6 +391,10 @@ final class ProposalWorkflow
             $generated = json_decode($process->getOutput(), true);
             if (! is_array($generated) || ! isset($generated['pdfs']) || ! is_array($generated['pdfs'])) {
                 throw new \RuntimeException('Gerador não retornou o registro dos PDFs.');
+            }
+            // EC_SETUP_WAIVER_V3027: verify the rendered audit before publishing financial items.
+            if ($proposal->getAttribute('license_setup_waived') || $proposal->getAttribute('crm_publish')) {
+                ProposalSetupV3027::assertRendered($quote, $generated, $services, (bool) $proposal->getAttribute('license_setup_waived'));
             }
             foreach ($generated['pdfs'] as $service => $filePath) {
                 $this->addGeneratedDocument($proposal, (string) $filePath, 'proposal_pdf', (string) $service);
@@ -453,6 +494,11 @@ final class ProposalWorkflow
                 'payment_days', 'sales_responsible', 'notes', 'price_date',
                 'dfe_cnpj_count', 'dfe_total', 'nfse_cnpj_count', 'nfse_total',
             ]);
+            $values['license_setup_waived'] = (bool) $original->getAttribute('license_setup_waived');
+            $values['license_setup_reason'] = $original->getAttribute('license_setup_reason');
+            $values['crm_publish'] = false;
+            $values['split_group_v3028'] = $original->getAttribute('split_group_v3028');
+            $values['related_license_v3028'] = $original->getAttribute('related_license_v3028');
             $values['parent_id'] = $parentId;
             $values['revision'] = $max + 1;
             $values['proposal_numbers'] = $base->proposal_numbers;

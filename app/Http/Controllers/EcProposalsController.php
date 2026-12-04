@@ -12,11 +12,13 @@ use App\Models\User;
 use App\Services\Proposals\HistoricalProposalReadModel;
 use App\Services\Proposals\ProposalCommercialStatusV30;
 use App\Services\Proposals\ProposalCrmDecisionV309;
+use App\Services\Proposals\ProposalCrmPublisherV3027;
 use App\Services\Proposals\ProposalIndividualDecisionV3018;
 use App\Services\Proposals\ProposalListActionsV308;
 use App\Services\Proposals\ProposalListPerformanceV3020;
 use App\Services\Proposals\ProposalPricing;
 use App\Services\Proposals\ProposalRevisionListV304;
+use App\Services\Proposals\ProposalSplitV3028;
 use App\Services\Proposals\ProposalWorkflow;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
@@ -50,20 +52,28 @@ final class EcProposalsController extends Controller
         return $user;
     }
 
-    /** @return array<string, mixed> */
-    private function formData(Request $request): array
+    // EC_PHPSTAN_V3030B: old input may come from the session as a string or an integer.
+    private static function initialCompanyIdV3030b(mixed $value): ?int
     {
-        $q = trim((string) $request->query('cliente', ''));
-        $companies = HubSpotCompany::query()
-            ->when($q !== '', static function ($query) use ($q): void {
-                $query->whereRaw('LOWER(name) LIKE ?', ['%'.mb_strtolower($q).'%']);
-            })
-            ->orderBy('name')->limit(20)->get(['id', 'name', 'hubspot_id']);
-        $services = DB::table('ec_proposal_templates')->orderBy('id')->get();
+        if (! is_int($value) && (! is_string($value) || ! ctype_digit($value))) {
+            return null;
+        }
+        $id = (int) $value;
 
+        return $id > 0 ? $id : null;
+    }
+
+    /** @return array<string, mixed> */
+    private function formData(Request $request, ?EcProposal $proposal = null): array
+    {
+        // EC_PROPOSAL_CREATE_V3026: a busca é sob demanda; somente o vínculo existente é carregado aqui.
+        $initial = self::initialCompanyIdV3030b($request->old('hubspot_company_id', (string) ($proposal->hubspot_company_id ?? '')));
+        $selectedCompany = $initial !== null
+            ? HubSpotCompany::query()->find($initial, ['id', 'name', 'hubspot_id']) : null;
+        $services = DB::table('ec_proposal_templates')->orderBy('id')->get();
         $numbering = DB::table('ec_proposal_numbering')->where('id', 1)->first();
 
-        return compact('companies', 'services', 'q', 'numbering');
+        return compact('selectedCompany', 'services', 'numbering');
     }
 
     public function index(Request $request): View
@@ -131,7 +141,7 @@ final class EcProposalsController extends Controller
         $this->workspace($request);
         abort_unless($proposal->status === 'draft', 403);
 
-        return view('proposals.form', array_merge($this->formData($request), [
+        return view('proposals.form', array_merge($this->formData($request, $proposal), [
             'proposal' => $proposal, 'title' => 'Editar proposta',
         ]));
     }
@@ -167,6 +177,9 @@ final class EcProposalsController extends Controller
             'payment_days' => ['required', 'integer', 'min:1', 'max:365'],
             'sales_responsible' => ['nullable', 'string', 'max:160'],
             'notes' => ['nullable', 'string', 'max:4000'],
+            'license_setup_waived' => ['nullable', 'boolean'],
+            'license_setup_reason' => ['nullable', 'string', 'max:240'],
+            'crm_publish' => ['nullable', 'boolean'],
         ]);
         // O vínculo com o negócio é sempre um registro real do espelho local.
         if (! empty($data['hubspot_deal_id']) && ! empty($data['hubspot_company_id'])) {
@@ -227,9 +240,25 @@ final class EcProposalsController extends Controller
     {
         $user = $this->manager($request);
         $request->validate(['confirm_issue' => ['required', 'accepted']]);
-        $workflow->issue($user, $proposal);
+        // EC_PROPOSAL_SPLIT_V3028 — split only a new, unissued combined draft.
+        if (ProposalSplitV3028::needsSplit($proposal)) {
+            $message = app(ProposalSplitV3028::class)->emit($user, $proposal, $workflow);
 
-        return redirect()->route('proposals.show', $proposal)->with('proposal_ok', 'Documentos oficiais emitidos e armazenados em área privada.');
+            return redirect()->route('proposals.show', $proposal)->with('proposal_ok', $message);
+        }
+
+        $issued = $workflow->issue($user, $proposal);
+        // EC_PROPOSAL_CRM_V3027: only after successful PDF issuance and number reservation.
+        $message = 'Documentos oficiais emitidos e armazenados em área privada.';
+        if (app(ProposalCrmPublisherV3027::class)->eligible($issued)) {
+            try {
+                $message .= ' '.app(ProposalCrmPublisherV3027::class)->publish($user, $issued);
+            } catch (\Throwable) {
+                $message .= ' PDF preservado. Publicação no HubSpot pendente; verifique nos detalhes.';
+            }
+        }
+
+        return redirect()->route('proposals.show', $issued)->with('proposal_ok', $message);
     }
 
     public function duplicate(Request $request, EcProposal $proposal, ProposalWorkflow $workflow): RedirectResponse
@@ -313,7 +342,17 @@ final class EcProposalsController extends Controller
         ])->save();
         $workflow->event($proposal, $actor, 'status_'.$newStatus, ['evidence' => $data['evidence'], 'accepted_services' => $accepted]);
 
-        return redirect()->route('proposals.show', $proposal)->with('proposal_ok', 'Andamento registrado; nenhuma mensagem foi enviada automaticamente.');
+        // EC_PROPOSAL_SENT_STAGE_V3029: only an explicit sent event advances the verified deal.
+        $message = 'Andamento registrado; nenhuma mensagem foi enviada automaticamente.';
+        if ($newStatus === 'sent') {
+            try {
+                $message = trim($message.' '.app(ProposalCrmPublisherV3027::class)->syncSent($actor, $proposal));
+            } catch (\Throwable) {
+                $message .= ' Etapa HubSpot pendente; confira nos detalhes.';
+            }
+        }
+
+        return redirect()->route('proposals.show', $proposal)->with('proposal_ok', $message);
     }
 
     public function download(Request $request, EcProposal $proposal, EcProposalDocument $document): StreamedResponse

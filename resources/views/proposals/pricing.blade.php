@@ -1,6 +1,7 @@
 {{-- EC_PROPOSALS_V27 --}}
 <x-proposals.shell title="Preços, impostos e numeração" subtitle="Tabelas imutáveis por versão, reajustes cumulativos e controle central de emissão.">
     @php $manager = auth()->user()?->isCommercialManager(); @endphp
+    @include('proposals.quick-quote-v3030')
     <div class="grid two">
         <div class="grid" style="align-content:start">
             <section class="card"><div class="cardhead"><div><h2>Tabelas de preços — valores líquidos</h2><small>Valores-base imutáveis e líquidos vigentes em {{ \Illuminate\Support\Carbon::parse($priceDate)->format('d/m/Y') }}. Tributos calculados separadamente.</small></div></div>

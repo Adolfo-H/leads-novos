@@ -28,9 +28,11 @@ def calculate(data):
     if any(rate < 0 for rate in rates.values()) or sum(rates.values()) >= Decimal('100'):
         raise ValueError('Perfil tributário não aprovado ou inválido')
     license_status = str(data.get('license_status') or 'NAO_ATIVO')
-    if 'ACOMPANHAMENTO' in selected and 'LICENCIAMENTO' not in selected and license_status != 'ATIVO':
+    # EC_PROPOSAL_SPLIT_V3028: verified sibling licensing proposal, not an active contract.
+    related_license = data.get('related_license') is True and license_status == 'SERA_CONTRATADO_NESTE_PEDIDO'
+    if 'ACOMPANHAMENTO' in selected and 'LICENCIAMENTO' not in selected and license_status != 'ATIVO' and not related_license:
         raise ValueError('Acompanhamento exige Licenciamento ativo ou contratação conjunta')
-    if 'RETROATIVAS' in selected and license_status == 'SERA_CONTRATADO_NESTE_PEDIDO' and 'LICENCIAMENTO' not in selected:
+    if 'RETROATIVAS' in selected and license_status == 'SERA_CONTRATADO_NESTE_PEDIDO' and 'LICENCIAMENTO' not in selected and not related_license:
         raise ValueError('Não há Licenciamento incluído no pedido')
     recurring = int(data.get('recurring_total') or 0)
     retro = int(data.get('retro_total') or 0)
@@ -56,12 +58,22 @@ def calculate(data):
             implementation = core.gross_up(core.q2(liquid * Decimal('4')), rates)['final']
         elif service == 'RETROATIVAS' and license_status == 'NAO_ATIVO' and 'LICENCIAMENTO' not in selected:
             implementation = core.gross_up(effective[service]['implantacao_sem_licenciamento']['valor_liquido'], rates)['final']
+        # EC_SETUP_WAIVER_V3027 — only the licensing implementation is waived.
+        standard_implementation = implementation
+        waived = service == 'LICENCIAMENTO' and data.get('license_setup_waived') is True
+        reason = str(data.get('license_setup_reason') or '').strip()
+        if waived:
+            if not reason or len(reason) > 240:
+                raise ValueError('Informe o motivo da isenção de implantação')
+            implementation = Decimal('0.00')
         monthly_final += month
         one_time_final += once + implementation
         item_results[service] = {
             'quantity': quantity,
             'net': str(liquid), 'final': str(result['final']),
             'monthly': str(month), 'one_time': str(once), 'implementation': str(implementation),
+            **({'implementation_state': 'waived', 'implementation_original': str(standard_implementation),
+                'implementation_reason': reason} if waived else {}),
             'tax_total': str(result['tax_total']),
             'tiers': [{'tier': t['tier'], 'min': t['min'], 'max': t['max'],
                        'applied': t['applied'], 'fixed': str(t.get('fixed', 0)),

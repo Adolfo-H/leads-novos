@@ -92,7 +92,9 @@ final class ProposalPricing
             'nfse_cnpj_count' => $fields['nfse_cnpj_count'] ?? null,
             'nfse_total' => $fields['nfse_total'] ?? null,
             'license_status' => (string) ($fields['license_status'] ?? 'NAO_ATIVO'),
+            'related_license' => ($fields['related_license'] ?? false) === true,
         ]);
+        $input = array_replace($input, ProposalSetupV3027::terms($fields));
         $result = $this->runCalculator($input);
         $result['pricing_config'] = $settings;
 

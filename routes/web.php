@@ -18,11 +18,14 @@ use App\Http\Controllers\CampaignWizardController;
 use App\Http\Controllers\EcProposalsController;
 use App\Http\Controllers\HistoricalProposalCrmController;
 use App\Http\Controllers\HubSpotWebhookController;
+use App\Http\Controllers\ProposalCompanyLookupV3026Controller;
 use App\Http\Controllers\ProposalCrmDecisionV309Controller;
+use App\Http\Controllers\ProposalCrmPublishV3027Controller;
 use App\Http\Controllers\ProposalDealLinkV305Controller;
 use App\Http\Controllers\ProposalExtrasV28Controller;
 use App\Http\Controllers\ProposalIndividualDecisionV3018Controller;
 use App\Http\Controllers\ProposalListActionsV308Controller;
+use App\Http\Controllers\ProposalToolsV3030Controller;
 use App\Http\Controllers\WhatsappOperationsHttpController;
 use App\Http\Controllers\WhatsappPairHttpController;
 use App\Http\Controllers\WhatsappPublicApprovalHttpController;
@@ -310,6 +313,7 @@ Route::middleware(['auth', 'verified', 'commercial.manager', 'throttle:30,1'])
 Route::middleware(['auth', 'verified', 'commercial.workspace'])->group(function (): void {
     Route::get('/propostas', [EcProposalsController::class, 'index'])->name('proposals.index');
     Route::get('/propostas/nova', [EcProposalsController::class, 'create'])->name('proposals.create');
+    Route::get('/propostas/empresas-selecao', ProposalCompanyLookupV3026Controller::class)->middleware('throttle:120,1')->name('proposals.company-picker-v3026');
     Route::post('/propostas', [EcProposalsController::class, 'store'])->name('proposals.store');
     Route::get('/propostas/modelos', [EcProposalsController::class, 'templates'])->name('proposals.templates');
     // EC_PROPOSALS_V28: private previews and local CRM reconciliation.
@@ -317,6 +321,9 @@ Route::middleware(['auth', 'verified', 'commercial.workspace'])->group(function 
     Route::get('/propostas/cobertura-hubspot', [ProposalExtrasV28Controller::class, 'coverage'])->name('proposals.crm-coverage-v28');
     Route::post('/propostas/cobertura-hubspot/conciliar', [ProposalExtrasV28Controller::class, 'reconcile'])->middleware('throttle:5,1')->name('proposals.crm-reconcile-v28');
     Route::get('/propostas/precos', [EcProposalsController::class, 'pricing'])->name('proposals.pricing');
+    // EC_PROPOSAL_TOOLS_V3030: read-only simulation and explicit retry of local PDF copy.
+    Route::post('/propostas/precos/simular', [ProposalToolsV3030Controller::class, 'quote'])->middleware('throttle:30,1')->name('proposals.quick-quote-v3030');
+    Route::post('/propostas/{proposal}/copiar-onedrive', [ProposalToolsV3030Controller::class, 'copy'])->whereNumber('proposal')->middleware(['commercial.manager', 'throttle:10,1'])->name('proposals.onedrive-v3030');
     Route::get('/propostas/importar', [EcProposalsController::class, 'importPage'])->name('proposals.import.page');
     Route::post('/propostas/importar', [EcProposalsController::class, 'import'])->middleware('throttle:15,1')->name('proposals.import.store');
     Route::post('/propostas/ajustes', [EcProposalsController::class, 'addAdjustment'])->name('proposals.adjustment');
@@ -329,6 +336,7 @@ Route::middleware(['auth', 'verified', 'commercial.workspace'])->group(function 
     Route::get('/propostas/{proposal}/editar', [EcProposalsController::class, 'edit'])->whereNumber('proposal')->name('proposals.edit');
     Route::put('/propostas/{proposal}', [EcProposalsController::class, 'update'])->whereNumber('proposal')->name('proposals.update');
     Route::post('/propostas/{proposal}/emitir', [EcProposalsController::class, 'issue'])->whereNumber('proposal')->middleware('throttle:5,1')->name('proposals.issue');
+    Route::post('/propostas/{proposal}/publicar-hubspot', ProposalCrmPublishV3027Controller::class)->whereNumber('proposal')->middleware(['commercial.manager', 'throttle:10,1'])->name('proposals.crm-publish-v3027');
     Route::post('/propostas/{proposal}/duplicar', [EcProposalsController::class, 'duplicate'])->whereNumber('proposal')->name('proposals.duplicate');
     Route::post('/propostas/{proposal}/revisar', [EcProposalsController::class, 'revise'])->whereNumber('proposal')->name('proposals.revise');
     Route::post('/propostas/{proposal}/situacao', [EcProposalsController::class, 'changeStatus'])->whereNumber('proposal')->name('proposals.status');
