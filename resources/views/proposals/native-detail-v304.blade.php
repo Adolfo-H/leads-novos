@@ -1,3 +1,4 @@
+{{-- EC_DETAIL_V3033 --}}
 {{-- EC_DETAIL_LAYOUT_V3022 --}}
 {{-- EC_EXCLUSIVE_NO_HUBSPOT_V3014 --}}
 {{-- EC_REVISION_GROUP_V304: same design system as historical details, with native frozen values. --}}
@@ -45,14 +46,25 @@
 @endphp
 @include('proposals.historical.styles-v2')
 @include('proposals.detail-styles-v3022')
-<div class="ecp-history ecp-detail-v3022" data-ec-native-detail-v304 data-proposal-detail-v3022="native">
+@include('proposals.detail-style-v3033')
+<div class="ecp-history ecp-detail-v3022 ecpd-v3033" data-detail-layout-v3033="native" data-ec-native-detail-v304 data-proposal-detail-v3022="native">
     <div class="ecp-detail-top">
         <div class="ecpd-heading">
             <a class="ecp-link" href="{{ route('proposals.index') }}">← Todas as propostas</a>
-            <div class="ecp-detail-title">{{ $titleV304 }}</div>
+            <div class="ecpd-identity-v3033">
+                <span class="ecpd-document-icon-v3033" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg></span>
+                <div class="ecpd-title-copy-v3033">
+                    <h1 class="ecp-detail-title">{{ $titleV304 }}</h1>
             <div class="ecpd-meta">@include('proposals.detail-status-v3022',['detailState3022'=>$statusV304,'detailLabel3022'=>$statusLabelV304])<span class="ecpd-origin">Criada no Prospector</span><span class="ecp-sub">{{ $proposal->client_name }} · {{ $revisionLabelV304 }}</span></div>
+                </div>
+            </div>
         </div>
         <div class="ecpd-actions">
+            @if($canManage && in_array($proposal->status,['draft','generation_failed'],true))
+                <a class="ecp-btn" href="#ecpd-issue-v3033">Ir para emissão</a>
+            @elseif($canManage && in_array($proposal->status,['issued','sent','accepted','partially_accepted'],true))
+                <a class="ecp-btn" href="#ecpd-register-v3033">Registrar andamento</a>
+            @endif
             @if($mainPdfV304)<a class="ecp-btn ecp-btn-primary" href="{{ route('proposals.document',[$proposal,$mainPdfV304]) }}">Baixar documento {{ $revisionV304 > 0 ? 'da revisão' : 'original' }}</a>@endif
             @if($proposal->status==='draft')<a class="ecp-btn ecp-btn-primary" href="{{ route('proposals.edit',$proposal) }}">Editar rascunho</a>@endif
             @if(!$isCurrentV304)<a class="ecp-btn" href="{{ route('proposals.show',$currentV304) }}">Ver versão atual</a>@endif
@@ -65,10 +77,11 @@
     <div class="ecpd-body">
         <div class="ecpd-main" id="ec-detail-overview">
     @if(!$isCurrentV304)<div class="ecp-note ecp-warning">Você está consultando uma versão anterior ou uma revisão ainda não publicada. A lista geral representa a última versão emitida.</div>@endif
-    <div class="ecp-summary">
+    <div class="ecp-summary ecpd-summary-v3033">
         <div class="ecp-value ecp-value-main"><span class="ecp-label">{{ $onlyRetroV304 ? 'Total pontual' : 'Mensalidade final' }}</span><strong>{{ $moneyV304($onlyRetroV304 ? $proposal->one_time_final : $proposal->monthly_final) }}@if(!$onlyRetroV304 && $proposal->monthly_final !== null)<span class="ecp-sub" style="display:inline">/mês</span>@endif</strong><span class="ecp-sub">{{ $proposal->status==='draft' ? 'Cotação do rascunho' : 'Valor da versão selecionada · com tributos' }}</span></div>
         <div class="ecp-value"><span class="ecp-label">{{ $onlyRetroV304 ? 'Implantação' : 'Implantação e avulsos' }}</span><strong>{{ $onlyRetroV304 ? (($oneItemV304['implementation_state'] ?? '')==='not_priced' ? 'Não definida' : $moneyV304($oneItemV304['implementation'] ?? null)) : ((count($itemsV304)===1 && ($oneItemV304['implementation_state'] ?? '')==='not_priced') ? 'Não definida' : $moneyV304($proposal->one_time_final)) }}</strong><span class="ecp-sub">{{ count($itemsV304)>1 ? 'Valores pontuais conhecidos; conferir por serviço' : 'Conforme memória desta versão' }}</span></div>
         <div class="ecp-value"><span class="ecp-label">{{ count($codesV304)>1 ? 'Serviços na proposta' : $quantityLabelV304 }}</span><strong>{{ count($codesV304)>1 ? count($codesV304) : $qtyV304($oneItemV304['quantity'] ?? null) }}</strong><span class="ecp-sub">Base da versão selecionada</span></div>
+        <div class="ecp-value ecpd-state-value-v3033"><span class="ecp-label">Situação</span><strong>{{ $statusLabelV304 }}</strong><span class="ecp-sub">{{ $proposal->issued_on ? $dateV304($proposal->issued_on) : 'Sem emissão' }}</span></div>
     </div>
     <section class="ecp-panel" id="ec-detail-info">
         <div class="ecp-head"><div><h2>Informações da proposta</h2><p class="ecp-sub">Identificação comercial e emissão</p></div></div>
@@ -88,11 +101,12 @@
                 <dl class="ecp-facts">
                     @foreach(['Base de cálculo ('.($codeV304==='DFE'?'CNPJs':($codeV304==='RETROATIVAS'?'documentos do período':'documentos/mês')).')'=>$qtyV304($itemV304['quantity'] ?? null),'Valor líquido'=>$moneyV304($itemV304['net'] ?? null),'Tributos'=>$moneyV304($itemV304['tax_total'] ?? null),'Mensalidade'=>$codeV304==='RETROATIVAS'?'Não se aplica':$moneyV304($itemV304['monthly'] ?? null),'Implantação'=>($itemV304['implementation_state']??'')==='not_priced'?'Não definida na tabela':$moneyV304($itemV304['implementation'] ?? null),'Valor pontual do serviço'=>$codeV304==='RETROATIVAS'?$moneyV304($itemV304['one_time'] ?? null):'Não se aplica'] as $label=>$value)<div><dt>{{ $label }}</dt><dd>{{ $value }}</dd></div>@endforeach
                 </dl>
-                @if(!empty($itemV304['tiers']))<div class="ecp-scroll"><table class="ecp-table"><thead><tr><th>Faixa</th><th class="ecp-number">Qtd. aplicada</th><th class="ecp-number">Fixo líquido</th><th class="ecp-number">Unitário líquido</th><th class="ecp-number">Subtotal líquido</th></tr></thead><tbody>@foreach($itemV304['tiers'] as $tierV304)<tr><td>{{ $tierV304['min'] ?? '—' }}–{{ $tierV304['max'] ?? '∞' }}</td><td class="ecp-number">{{ $qtyV304($tierV304['applied'] ?? null) }}</td><td class="ecp-number">{{ $moneyV304($tierV304['fixed'] ?? null) }}</td><td class="ecp-number">{{ $moneyV304($tierV304['unit'] ?? null) }}</td><td class="ecp-number">{{ $moneyV304($tierV304['subtotal'] ?? null) }}</td></tr>@endforeach</tbody></table></div>@endif
+                @if(!empty($itemV304['tiers']))<div class="ecp-scroll"><table class="ecp-table"><thead><tr><th>Faixa</th><th class="ecp-number">Qtd. aplicada</th><th class="ecp-number">Fixo líquido</th><th class="ecp-number">Unitário líquido</th><th class="ecp-number">Subtotal líquido</th></tr></thead><tbody>@foreach($itemV304['tiers'] as $tierV304)<tr @class(['ecpd-tier-applied-v3033' => is_numeric($tierV304['applied'] ?? null) && (float) $tierV304['applied'] > 0])><td>{{ $tierV304['min'] ?? '—' }}–{{ $tierV304['max'] ?? '∞' }}</td><td class="ecp-number">{{ $qtyV304($tierV304['applied'] ?? null) }}</td><td class="ecp-number">{{ $moneyV304($tierV304['fixed'] ?? null) }}</td><td class="ecp-number">{{ $moneyV304($tierV304['unit'] ?? null) }}</td><td class="ecp-number">{{ $moneyV304($tierV304['subtotal'] ?? null) }}</td></tr>@endforeach</tbody></table></div>@endif
                 @if(!empty($itemV304['taxes']) && is_array($itemV304['taxes']))<dl class="ecp-facts">@foreach($itemV304['taxes'] as $taxV304=>$amountV304)<div><dt>{{ strtoupper((string)$taxV304) }}</dt><dd>{{ $moneyV304($amountV304) }}</dd></div>@endforeach</dl>@endif
             </div>
         @empty<p class="ecp-note">Ainda não existe cotação salva para esta versão.</p>@endforelse
     </section>
+    <div class="ecpd-main-pair-v3033">
     <section class="ecp-panel" id="ec-detail-terms">
         <div class="ecp-head"><h2>Condições comerciais</h2></div>
         <dl class="ecp-facts"><div><dt>Pagamento</dt><dd>{{ $proposal->payment_days }} dias</dd></div><div><dt>Validade</dt><dd>{{ $proposal->validity_days }} dias</dd></div>@if(in_array('RETROATIVAS',$codesV304,true))<div><dt>Prazo retroativas</dt><dd>{{ $proposal->retro_deadline ?: 'A confirmar' }}</dd></div>@endif</dl>
@@ -106,6 +120,7 @@
         @if($technicalV304->isNotEmpty())<details class="ecp-disclosure ecp-spaced"><summary>Arquivos técnicos · {{ $technicalV304->count() }}</summary><div class="ecp-block" style="padding:12px">@foreach($technicalV304 as $docV304)<div class="ecp-doc"><span class="ecp-doc-name">{{ $docV304->original_name }}</span><a class="ecp-btn" href="{{ route('proposals.document',[$proposal,$docV304]) }}">Baixar</a></div>@endforeach</div></details>@endif
         @if($proposal->status==='generation_failed')<div class="ecp-note ecp-warning ecp-spaced">Falha ao gerar: {{ $proposal->issue_error }}. Os números reservados não serão reutilizados.</div>@endif
     </section>
+    </div>
     <section class="ecp-panel" id="ec-versions-v304">
         <div class="ecp-head"><div><h2>Versões da proposta</h2><p class="ecp-sub">Mesmo número comercial. Cada PDF e situação pertencem à sua versão.</p></div></div>
         <div class="ecp-scroll"><table class="ecp-table"><thead><tr><th>Versão</th><th>Emissão</th><th>Mensalidade</th><th>Situação</th><th>Ações</th></tr></thead><tbody>
@@ -132,10 +147,14 @@
             @include('proposals.individual-decision-v3018',['individualProposal3018'=>$proposal])
     @include('proposals.activity-history-v305')
     @include('proposals.onedrive-v3030')
-    @include('proposals.split-group-v3028')
-     @include('proposals.crm-publication-v3027')
-     @include('proposals.native-actions-v304')
-    <details class="ecp-disclosure"><summary>Histórico auditável desta versão</summary><div class="ecp-block" style="padding:12px">@foreach($proposal->events as $event)<div class="ecp-doc"><div><strong>{{ $event->event }}</strong><span class="ecp-sub">{{ $event->created_at?->timezone('America/Sao_Paulo')->format('d/m/Y H:i') }}</span></div><span class="ecp-sub">{{ $event->actor_id ? 'Usuário #'.$event->actor_id : 'Sistema' }}</span></div>@endforeach</div></details>
         </aside>
+        <section class="ecpd-management-v3033" aria-label="Gestão da proposta">
+            @include('proposals.split-group-v3028')
+            <div class="ecpd-ops-v3033">
+                @include('proposals.crm-publication-v3027')
+                @include('proposals.native-actions-v304')
+            </div>
+    <details class="ecp-disclosure"><summary>Histórico auditável desta versão</summary><div class="ecp-block" style="padding:12px">@foreach($proposal->events as $event)<div class="ecp-doc"><div><strong>{{ $event->event }}</strong><span class="ecp-sub">{{ $event->created_at?->timezone('America/Sao_Paulo')->format('d/m/Y H:i') }}</span></div><span class="ecp-sub">{{ $event->actor_id ? 'Usuário #'.$event->actor_id : 'Sistema' }}</span></div>@endforeach</div></details>
+        </section>
     </div>
 </div>

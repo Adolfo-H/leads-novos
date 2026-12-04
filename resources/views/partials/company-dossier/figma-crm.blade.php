@@ -25,26 +25,7 @@
 
     @include('partials.company-dossier.hubspot-opportunity')
 
-    <article class="e53-panel e53-table-panel">
-        <h2>Negócios da empresa</h2>
-        <div class="e53-table-wrap"><table class="e53-table">
-            <thead><tr><th>Nome</th><th>Etapa</th><th>Estado</th><th>Última atividade</th></tr></thead>
-            <tbody>
-                @forelse ($e53Deals->take(20) as $deal)
-                    <tr>
-                        <td><strong>{{ $deal->name ?: $deal->hubspot_id }}</strong></td>
-                        <td>{{ $deal->stage_label ?: 'Não informada' }}</td>
-                        <td>{{ $deal->is_closed ? ($deal->is_closed_won ? 'Fechado ganho' : 'Encerrado') : 'Em andamento' }}</td>
-                        <td>{{ $deal->last_activity_at?->format('d/m/Y H:i') ?: '—' }}</td>
-                    </tr>
-                @empty
-                    <tr><td class="e53-empty" colspan="4">Nenhum negócio relacionado à empresa no espelho local.</td></tr>
-                @endforelse
-            </tbody>
-        </table></div>
-        <p class="e53-caption">Negócios vinculados comercialmente, sem assumir que empresas secundárias compartilham o CNPJ.</p>
-        @if ($e53Deals->count()>20)<p class="e53-caption">Exibindo os 20 primeiros negócios de {{ $e53Deals->count() }}.</p>@endif
-    </article>
+    @include('partials.company-dossier.figma-deals-v3034')
 
     <h2 class="e53-section-title">Reprospecção e histórico</h2>
     <div class="e53-grid-2">

@@ -254,7 +254,7 @@
 
         <aside class="ec-access-v60__notice">
             <span class="ec-access-v60__notice-icon" aria-hidden="true">i</span>
-            <p>Convites são de uso único, expiram automaticamente e nunca conferem perfil de gestor. Envio aceito pelo mailer não garante entrega ao destinatário.</p>
+            <p>Convites aprovados são de uso único, expiram automaticamente e ativam o perfil interno único de gestor. Envio aceito pelo mailer não garante entrega ao destinatário.</p>
         </aside>
     </div>
 </div>

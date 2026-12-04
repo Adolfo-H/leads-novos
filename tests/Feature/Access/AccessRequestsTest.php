@@ -91,7 +91,7 @@ it('blocks other managers sellers and guests from the approval dashboard', funct
     $this->actingAs($seller)->get('/acessos/solicitacoes')->assertForbidden();
 });
 
-it('approves a request sends a unique invitation and creates only a seller on activation', function (): void {
+it('approves a request sends a unique invitation and creates a manager on activation', function (): void {
     $this->post('/acesso/solicitar', accessPackage24Request())->assertRedirect();
     $record = AccountAccessRequest::query()->sole();
     $admin = accessPackage24Approver();
@@ -115,8 +115,8 @@ it('approves a request sends a unique invitation and creates only a seller on ac
     ])->assertRedirect(route('login'));
 
     $user = User::query()->where('email', 'candidato24@example.org')->sole();
-    expect($user->isCommercialSeller())->toBeTrue()
-        ->and($user->isCommercialManager())->toBeFalse()
+    expect($user->isCommercialSeller())->toBeFalse()
+        ->and($user->isCommercialManager())->toBeTrue()
         ->and($user->hasVerifiedEmail())->toBeTrue()
         ->and($record->fresh()->status)->toBe('activated');
 
