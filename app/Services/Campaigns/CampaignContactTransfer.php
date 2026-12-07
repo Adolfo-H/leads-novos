@@ -17,7 +17,7 @@ final class CampaignContactTransfer
      */
     public function capture(array $selected, array $snapshots): array
     {
-        $limit = max(1, min(1000, (int) config('campaign_mail.max_recipients', 100)));
+        $limit = CampaignRecipientCapacityV3040::limit();
 
         if ($selected === [] || count($selected) > $limit) {
             throw ValidationException::withMessages([

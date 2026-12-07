@@ -65,7 +65,8 @@ it('imports a semicolon CSV only to preview and requires individual documented p
     EmailCampaignSuppression::query()->create(['normalized_email' => 'blocked@example.test', 'reason' => 'unsubscribe']);
     $file = UploadedFile::fake()->createWithContent('fixture.csv', "email;full_name;current_company;current_company_position;email_type\nana@example.test;Ana Exemplo;Empresa Azul;Gestora;business\nblocked@example.test;Bia;Empresa;Cargo;business\nANA@example.test;Duplicada;;;business\n");
     $this->post(route('campaigns.import-v27.upload'), ['wizard_id' => $wizard, 'source_label' => 'Formulário de aceite de teste', 'import_file' => $file])->assertRedirect();
-    $this->get(route('campaigns.import-v27.show', ['wizard_id' => $wizard]))->assertOk()->assertSee('Ana Exemplo')->assertSee('Revisar autorização')->assertSee('Bloqueado');
+    $this->get(route('campaigns.import-v27.show', ['wizard_id' => $wizard]))->assertOk()->assertSee('Ana Exemplo')->assertSee('Sem impedimento localizado')->assertDontSee('Referência de permissão')->assertSee('Impedidos pelo histórico / CRM')
+        ->assertViewHas('blockedReasons', static fn (array $reasons): bool => isset($reasons['blocked@example.test']) && ! isset($reasons['ana@example.test']));
     expect(DB::table('email_campaign_import_contacts')->count())->toBe(0);
     $encrypted = Cache::get('campaign-import-v27:'.$user->id.':'.$wizard);
     expect($encrypted)->toBeString()->not->toContain('ana@example.test');

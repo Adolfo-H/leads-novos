@@ -10,6 +10,7 @@ use App\Services\Campaigns\CampaignContactTransfer;
 use App\Services\Campaigns\CampaignManager;
 use App\Services\Campaigns\CampaignPacing;
 use App\Services\Campaigns\CampaignProspectingTemplates;
+use App\Services\Campaigns\CampaignRecipientCapacityV3040;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -139,7 +140,7 @@ final class CampaignWizardController extends Controller
         $wizardId = $this->wizardId($request);
         $data = $request->validate([
             'wizard_id' => ['nullable', 'uuid'],
-            'keys' => ['sometimes', 'array', 'max:1000'],
+            'keys' => ['sometimes', 'array', 'max:'.$this->cap()],
             'keys.*' => ['string', 'max:160'],
             'visible' => ['sometimes', 'array', 'max:100'],
             'visible.*' => ['string', 'max:160'],
@@ -367,7 +368,7 @@ final class CampaignWizardController extends Controller
 
     private function cap(): int
     {
-        return max(1, min(1000, (int) config('campaign_mail.max_recipients', 100)));
+        return CampaignRecipientCapacityV3040::limit();
     }
 
     private function wizardId(Request $request): string

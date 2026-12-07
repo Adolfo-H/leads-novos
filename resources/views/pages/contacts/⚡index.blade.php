@@ -470,7 +470,7 @@ new class extends Component
 
     private function syncCampaignTransferSelection(): void
     {
-        $limit = max(1, min(1000, (int) config('campaign_mail.max_recipients', 100)));
+        $limit = \App\Services\Campaigns\CampaignRecipientCapacityV3040::limit();
         if (count($this->checkedContactKeys) > $limit) {
             throw ValidationException::withMessages([
                 'recipients' => 'A seleção excede o limite de '.$limit.' contatos por campanha.',
@@ -624,7 +624,7 @@ new class extends Component
 
             return;
         }
-        $limit = max(1, (int) config('campaign_mail.max_recipients', 100));
+        $limit = \App\Services\Campaigns\CampaignRecipientCapacityV3040::limit();
         if (count($keys) > $limit) {
             $this->addError('recipients', 'A seleção excede o limite por campanha.');
 

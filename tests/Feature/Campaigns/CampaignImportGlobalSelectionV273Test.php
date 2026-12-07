@@ -32,9 +32,11 @@ beforeEach(function (): void {
     config()->set('campaign_mail.enabled', false);
     config()->set('campaign_mail.live_enabled', false);
     config()->set('campaign_mail.max_recipients', 1000);
+    config()->set('campaign_mail.per_day', 1000);
+    config()->set('campaign_mail.smtp_approved_per_day', 1000);
 });
 
-it('marks all 1011 valid distinct addresses for review across 41 pages without approving or adding contacts', function (): void {
+it('marks only 1000 of 1011 valid addresses across 41 pages without approving or adding contacts', function (): void {
     $user = ecGlobalV273User();
     $wizard = '27300000-0000-4000-8000-000000000001';
     $key = 'campaigns_wizard_v93_'.$wizard;
@@ -42,10 +44,10 @@ it('marks all 1011 valid distinct addresses for review across 41 pages without a
     $this->actingAs($user)->withSession([$key => ['expected' => []]])->post(route('campaigns.import-v27.upload'), ['wizard_id' => $wizard, 'source_label' => 'Lista fictícia', 'paste' => implode("\n", $emails)])->assertRedirect();
     $this->post(route('campaigns.import-v27.add'), ecGlobalV273Action($user, $wizard, 'mark_all'))->assertSessionHasNoErrors();
     $preview = ecGlobalV273Preview($user, $wizard);
-    expect($preview['marks'])->toHaveCount(1011)->and($preview['reviewed'])->toBe([]);
-    $this->get(route('campaigns.import-v27.show', ['wizard_id' => $wizard, 'pagina' => 41]))->assertOk()->assertSee('1.011 de 1.011 marcados no arquivo inteiro')->assertSee('Página 41 de 41');
-    $this->post(route('campaigns.import-v27.add'), ecGlobalV273Action($user, $wizard, 'previous_page', 41) + ['selected' => range(1000, 1010)])->assertRedirect(route('campaigns.import-v27.show', ['wizard_id' => $wizard, 'pagina' => 40]));
-    expect(ecGlobalV273Preview($user, $wizard)['marks'])->toHaveCount(1011);
+    expect($preview['marks'])->toHaveCount(1000)->and($preview['reviewed'])->toBe([]);
+    $this->get(route('campaigns.import-v27.show', ['wizard_id' => $wizard, 'pagina' => 41]))->assertOk()->assertSee('1.000 de 1.011 marcados no arquivo inteiro')->assertSee('Página 41 de 41');
+    $this->post(route('campaigns.import-v27.add'), ecGlobalV273Action($user, $wizard, 'previous_page', 41) + ['selected' => []])->assertRedirect(route('campaigns.import-v27.show', ['wizard_id' => $wizard, 'pagina' => 40]));
+    expect(ecGlobalV273Preview($user, $wizard)['marks'])->toHaveCount(1000);
     $this->post(route('campaigns.import-v27.add'), ecGlobalV273Action($user, $wizard, 'add_reviewed') + ['permission_confirmed' => '1', 'selected' => [0], 'evidence' => [0 => 'Não revisado']])->assertSessionHasErrors('selected');
     expect(DB::table('email_campaign_import_contacts')->count())->toBe(0)->and(session($key)['expected'])->toBe([]);
     Mail::assertNothingSent();
@@ -58,11 +60,12 @@ it('preserves checked rows and unconfirmed reference text on previous and next p
     $key = 'campaigns_wizard_v93_'.$wizard;
     $emails = array_map(static fn (int $i): string => sprintf('p%02d@example.test', $i), range(0, 29));
     $this->actingAs($user)->withSession([$key => ['expected' => []]])->post(route('campaigns.import-v27.upload'), ['wizard_id' => $wizard, 'source_label' => 'Lista fictícia', 'paste' => implode("\n", $emails)])->assertRedirect();
+    $this->post(route('campaigns.import-v27.add'), ecGlobalV273Action($user, $wizard, 'clear_marks'))->assertSessionHasNoErrors();
     $this->post(route('campaigns.import-v27.add'), ecGlobalV273Action($user, $wizard, 'next_page') + ['selected' => [0, 4], 'evidence' => [0 => 'Referência em edição']])->assertRedirect(route('campaigns.import-v27.show', ['wizard_id' => $wizard, 'pagina' => 2]));
     $this->post(route('campaigns.import-v27.add'), ecGlobalV273Action($user, $wizard, 'previous_page', 2) + ['selected' => [26]])->assertRedirect(route('campaigns.import-v27.show', ['wizard_id' => $wizard, 'pagina' => 1]));
     $preview = ecGlobalV273Preview($user, $wizard);
     expect($preview['marks'])->toBe([0 => true, 4 => true, 26 => true])->and($preview['reviewed'])->toBe([])->and($preview['draft_evidence'][0])->toBe('Referência em edição');
-    $this->get(route('campaigns.import-v27.show', ['wizard_id' => $wizard]))->assertOk()->assertSee('3 de 30 marcados no arquivo inteiro')->assertSee('Referência em edição');
+    $this->get(route('campaigns.import-v27.show', ['wizard_id' => $wizard]))->assertOk()->assertSee('3 de 30 marcados no arquivo inteiro')->assertDontSee('Referência em edição');
     $this->post(route('campaigns.import-v27.add'), ecGlobalV273Action($user, $wizard, 'keep_marks') + ['selected' => [26]])->assertSessionHasErrors('selected');
     $this->post(route('campaigns.import-v27.add'), ecGlobalV273Action($user, $wizard, 'clear_marks'))->assertSessionHasNoErrors();
     expect(ecGlobalV273Preview($user, $wizard)['marks'])->toBe([]);

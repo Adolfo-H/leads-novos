@@ -48,12 +48,12 @@ it('marks and saves individual reviews across pages and adds only available revi
     $this->actingAs($user)->withSession([$key => ['expected' => []]]);
     $emails = array_map(static fn (int $i): string => sprintf('p%02d@example.test', $i), range(0, 29));
     $this->post(route('campaigns.import-v27.upload'), ['wizard_id' => $wizard, 'source_label' => 'Lista fictícia de autorizações', 'paste' => implode("\n", $emails)])->assertRedirect();
-    $this->get(route('campaigns.import-v27.show', ['wizard_id' => $wizard]))->assertOk()->assertSee('Selecionar todos da página')->assertSee('Adicionar todos os revisados');
+    $this->get(route('campaigns.import-v27.show', ['wizard_id' => $wizard]))->assertOk()->assertSee('Selecionar todos da página')->assertSee('Adicionar e continuar')->assertDontSee('Adicionar todos os revisados');
     $this->post(route('campaigns.import-v27.add'), ecSelectionV272Review($user, $wizard, 1, range(0, 24)))->assertSessionHasNoErrors()->assertRedirect();
     $this->post(route('campaigns.import-v27.add'), ecSelectionV272Review($user, $wizard, 2, range(25, 28)))->assertSessionHasNoErrors()->assertRedirect();
     expect(DB::table('email_campaign_import_contacts')->count())->toBe(0);
     expect(session($key)['expected'])->toBe([]);
-    $this->get(route('campaigns.import-v27.show', ['wizard_id' => $wizard, 'pagina' => 2]))->assertOk()->assertSee('29 revisado(s) disponível(is)')->assertSee('Revisão guardada');
+    $this->get(route('campaigns.import-v27.show', ['wizard_id' => $wizard, 'pagina' => 2]))->assertOk()->assertSee('29 de 30 marcados no arquivo inteiro')->assertDontSee('Revisão guardada');
     EmailCampaignSuppression::query()->create(['normalized_email' => $emails[2], 'reason' => 'unsubscribe']);
     $this->post(route('campaigns.import-v27.add'), ['wizard_id' => $wizard, 'preview_token' => ecSelectionV272Token($user, $wizard), 'action' => 'add_reviewed', 'permission_confirmed' => '1', 'selected' => [29], 'evidence' => [29 => 'Referência não revisada']])->assertSessionHasNoErrors()->assertRedirect();
     expect(DB::table('email_campaign_import_contacts')->count())->toBe(28);

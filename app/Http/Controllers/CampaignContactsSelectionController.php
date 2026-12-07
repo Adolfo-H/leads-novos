@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Services\Campaigns\CampaignContactsSelection;
+use App\Services\Campaigns\CampaignRecipientCapacityV3040;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -15,7 +16,7 @@ final class CampaignContactsSelectionController extends Controller
     {
         $user = $request->user();
         abort_unless($user instanceof User && $user->isCommercialManager(), 403);
-        $limit = max(1, min(1000, (int) config('campaign_mail.max_recipients', 100)));
+        $limit = CampaignRecipientCapacityV3040::limit();
         /** @var array{source_keys:list<string>,source_emails:array<string,string>} $validated */
         $validated = $request->validate([
             'source_keys' => ['required', 'array', 'min:1', 'max:'.$limit],

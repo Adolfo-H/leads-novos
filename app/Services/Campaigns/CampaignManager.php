@@ -51,6 +51,10 @@ final class CampaignManager
                 throw new LogicException('Campaign dispatch quota gate is missing.');
             }
 
+            if (count($candidates) > CampaignRecipientCapacityV3040::limit()) {
+                throw ValidationException::withMessages(['recipients' => 'A capacidade da campanha mudou. Confira a seleção.']);
+            }
+
             $campaign = $existingId === null
                 ? new EmailCampaign
                 : EmailCampaign::query()
@@ -127,18 +131,19 @@ final class CampaignManager
                     $recipient->forceFill($attributes)->save();
                 }
 
-                $selectedIds[] = $recipient->id;
+                // Chaves textuais para a tipagem do Builder; o Laravel usa apenas os valores inteiros.
+                $selectedIds['recipient:'.$recipient->id] = (int) $recipient->id;
             }
 
             $removedRecipients = EmailCampaignRecipient::query()
                 ->where('email_campaign_id', $campaign->id)
-                ->whereNotIn('id', $selectedIds);
+                ->whereIntegerNotInRaw('id', $selectedIds);
             $removedRecipients->whereNull('excluded_from_sequences_at')
                 ->update(['excluded_from_sequences_at' => now('UTC')]);
 
             EmailCampaignRecipient::query()
                 ->where('email_campaign_id', $campaign->id)
-                ->whereNotIn('id', $selectedIds)
+                ->whereIntegerNotInRaw('id', $selectedIds)
                 ->whereIn('status', ['pending', 'reserved'])
                 ->update([
                     'status' => 'canceled',
