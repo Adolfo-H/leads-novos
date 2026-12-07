@@ -63,13 +63,26 @@ it('resolve uma selecao em lote sem consultas por destinatario', function (): vo
 
     DB::flushQueryLog();
     DB::enableQueryLog();
-    $resolved = app(CampaignAudience::class)->resolve($keys);
-    $queryCount = count(DB::getQueryLog());
-    DB::disableQueryLog();
+    try {
+        $resolved = app(CampaignAudience::class)->resolve($keys);
+        $queries = collect(DB::getQueryLog())->pluck('query')->all();
+        DB::flushQueryLog();
+        $single = app(CampaignAudience::class)->resolve([$keys[0]]);
+        $singleQueryCount = count(DB::getQueryLog());
+    } finally {
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+    }
+    $audienceQueries = array_filter($queries, static fn (string $sql): bool => str_contains(strtolower($sql), 'hubspot_contacts'));
+    $suppressionQueries = array_filter($queries, static fn (string $sql): bool => str_contains(strtolower($sql), 'email_campaign_suppressions'));
 
     expect($resolved)->toHaveCount(20)
         ->and($resolved[0]['source_key'])->toBe($keys[0])
         ->and($resolved[6]['suppressed'])->toBeTrue()
         ->and($resolved[7]['suppressed'])->toBeFalse()
-        ->and($queryCount)->toBe(2);
+        ->and($single)->toHaveCount(1)
+        ->and($audienceQueries)->toHaveCount(1)
+        ->and($suppressionQueries)->toHaveCount(1)
+        ->and(count($queries))->toBe($singleQueryCount)
+        ->and(count($queries))->toBeLessThanOrEqual(4);
 });

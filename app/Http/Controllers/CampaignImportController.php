@@ -2,11 +2,12 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\EmailCampaignSuppression;
 use App\Models\User;
 use App\Services\Campaigns\CampaignContactTransfer;
+use App\Services\Campaigns\CampaignImportChecksV3039;
 use App\Services\Campaigns\CampaignImportReader;
 use App\Services\Campaigns\CampaignImportReview;
+use App\Services\Campaigns\CampaignRecipientCapacityV3040;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,12 +33,16 @@ final class CampaignImportController extends Controller
         $preview = $this->preview($owner, $wizard);
         $expected = $this->expected($state);
         $result = $preview === null ? null : $review->review($preview['table']['rows'], $preview['mapping']);
-        $blocked = $result === null ? [] : $this->blocked(array_column($result['contacts'], 'email'));
+        $blockedReasons = $result === null ? [] : app(CampaignImportChecksV3039::class)->blocked($result['contacts'], $owner);
+        $blocked = array_fill_keys(array_keys($blockedReasons), true);
         $chosen = array_fill_keys(array_values($expected), true);
         $contacts = $result['contacts'] ?? [];
         $reviewed = $preview['reviewed'] ?? [];
         $eligible = $this->availableMarks($contacts, $blocked, $chosen);
-        $marks = array_intersect_key($preview['marks'] ?? array_fill_keys(array_keys($reviewed), true), $eligible);
+        $cap = $this->cap();
+        $remaining = max(0, $cap - count($expected));
+        $requestedMarks = $preview['marks'] ?? ($reviewed === [] ? $eligible : array_fill_keys(array_keys($reviewed), true));
+        $marks = CampaignRecipientCapacityV3040::fit($eligible, $requestedMarks, $remaining);
         $ready = array_intersect_key($this->availableReviewed($contacts, $reviewed, $blocked, $chosen), $marks);
         $pageCount = max(1, (int) ceil(count($contacts) / self::PAGE_SIZE));
         $requestedPage = $request->query('pagina', 1);
@@ -48,6 +53,7 @@ final class CampaignImportController extends Controller
             'preview' => $preview,
             'result' => $result,
             'blocked' => $blocked,
+            'blockedReasons' => $blockedReasons,
             'chosen' => $chosen,
             'contacts' => array_slice($contacts, ($page - 1) * self::PAGE_SIZE, self::PAGE_SIZE),
             'page' => $page,
@@ -59,7 +65,8 @@ final class CampaignImportController extends Controller
             'markedCount' => count($marks),
             'eligibleCount' => count($eligible),
             'draftEvidence' => $preview['draft_evidence'] ?? [],
-            'cap' => $this->cap(),
+            'cap' => $cap,
+            'overflowCount' => max(0, count($eligible) - $remaining),
         ]);
     }
 
@@ -91,7 +98,7 @@ final class CampaignImportController extends Controller
             return $this->back($wizard)->withErrors($exception->errors());
         }
 
-        return $this->back($wizard)->with('import_notice', 'Leitura concluída. Nenhum contato foi aprovado ou incluído automaticamente.');
+        return $this->back($wizard)->with('import_notice', 'Lista carregada. Os impedimentos serão verificados automaticamente.');
     }
 
     public function mapping(Request $request): RedirectResponse
@@ -117,7 +124,7 @@ final class CampaignImportController extends Controller
         $preview['token'] = (string) Str::uuid();
         $this->storePreview($owner, $wizard, $preview);
 
-        return $this->back($wizard)->with('import_notice', 'Mapeamento atualizado. Revise os destinatários antes de adicionar.');
+        return $this->back($wizard)->with('import_notice', 'Mapeamento atualizado. Selecione os destinatários elegíveis.');
     }
 
     public function add(Request $request, CampaignImportReview $review, CampaignContactTransfer $transfer): RedirectResponse
@@ -127,7 +134,7 @@ final class CampaignImportController extends Controller
         try {
             $preview = $this->requirePreview($request, $owner, $wizard);
             $mode = $request->validate([
-                'action' => ['nullable', 'in:add,review_page,add_reviewed,mark_all,clear_marks,keep_marks,next_page,previous_page'],
+                'action' => ['nullable', 'in:add,review_page,add_reviewed,add_batch,mark_all,mark_capacity,clear_marks,keep_marks,next_page,previous_page'],
                 'page' => ['nullable', 'integer', 'min:1', 'max:200'],
             ]);
             $action = (string) ($mode['action'] ?? 'add');
@@ -137,16 +144,18 @@ final class CampaignImportController extends Controller
             $expected = $this->expected($state);
             $seen = array_fill_keys(array_values($expected), true);
             $staged = $preview['reviewed'] ?? [];
-            $blocked = $this->blocked(array_column($result['contacts'], 'email'));
+            $blocked = array_fill_keys(array_keys(app(CampaignImportChecksV3039::class)->blocked($result['contacts'], $owner)), true);
             $pageRows = array_slice($result['contacts'], ($page - 1) * self::PAGE_SIZE, self::PAGE_SIZE);
             $pageIndexes = array_fill_keys(array_column($pageRows, 'index'), true);
             $eligible = $this->availableMarks($result['contacts'], $blocked, $seen);
-            $marks = array_intersect_key($preview['marks'] ?? array_fill_keys(array_keys($staged), true), $eligible);
+            $remaining = max(0, $this->cap() - count($expected));
+            $requestedMarks = $preview['marks'] ?? ($staged === [] ? $eligible : array_fill_keys(array_keys($staged), true));
+            $marks = CampaignRecipientCapacityV3040::fit($eligible, $requestedMarks, $remaining);
             $draftEvidence = $preview['draft_evidence'] ?? [];
 
             // Selection and authorization are deliberately separate. Navigation and
             // mark-all never approve recipients or create records in the campaign.
-            if (in_array($action, ['mark_all', 'clear_marks', 'keep_marks', 'next_page', 'previous_page'], true)) {
+            if (in_array($action, ['mark_all', 'mark_capacity', 'clear_marks', 'keep_marks', 'next_page', 'previous_page'], true)) {
                 $pageCount = max(1, (int) ceil(count($result['contacts']) / self::PAGE_SIZE));
                 if ($page > $pageCount) {
                     throw ValidationException::withMessages(['selected' => 'Página desatualizada. Atualize a prévia.']);
@@ -180,11 +189,13 @@ final class CampaignImportController extends Controller
                         }
                     }
                 }
-                if ($action === 'mark_all') {
+                if (in_array($action, ['mark_all', 'mark_capacity'], true)) {
                     $marks = $eligible;
                 } elseif ($action === 'clear_marks') {
                     $marks = [];
                 }
+                // Selection only, not authorization: keep excess addresses in the preview.
+                $marks = CampaignRecipientCapacityV3040::fit($eligible, $marks, $remaining);
                 $preview['marks'] = $marks;
                 $preview['reviewed'] = $staged;
                 $preview['draft_evidence'] = array_intersect_key($draftEvidence, $eligible);
@@ -196,14 +207,54 @@ final class CampaignImportController extends Controller
                     default => $page,
                 };
 
-                return $this->back($wizard, $target)->with('import_notice', count($marks).' marcado(s) em todo o arquivo. Nenhuma autorização ou envio foi efetuado nesta ação.');
+                return $this->back($wizard, $target)->with('import_notice', count($marks).' marcado(s) em todo o arquivo; '.max(0, count($eligible) - $remaining).' excedente(s) por capacidade. Nenhuma autorização ou envio foi efetuado nesta ação.');
             }
 
             $request->validate(['permission_confirmed' => ['required', 'accepted']]);
-            if ($action === 'add_reviewed') {
+            // EC_IMPORT_SIMPLIFICADO_V3039: one documented batch attestation, never infer consent from the file.
+            if ($action === 'add_batch') {
+                $data = $request->validate([
+                    'batch_reference' => ['required', 'string', 'min:8', 'max:400'],
+                    'selection_capacity' => ['nullable', 'integer', 'min:0'],
+                    'selected' => ['sometimes', 'array', 'max:'.self::PAGE_SIZE],
+                    'selected.*' => ['required', 'integer', 'min:0', 'distinct'],
+                ]);
+                $pageCount = max(1, (int) ceil(count($result['contacts']) / self::PAGE_SIZE));
+                if ($page > $pageCount) {
+                    throw ValidationException::withMessages(['selected' => 'Página desatualizada. Atualize a prévia.']);
+                }
+                if (isset($data['selection_capacity']) && (int) $data['selection_capacity'] !== $remaining) {
+                    throw ValidationException::withMessages(['selected' => 'A capacidade da campanha mudou. Confira a seleção atualizada antes de continuar.']);
+                }
+                // Reconcile only the current page; all other marks come from the private server preview.
+                $pageMarks = [];
+                foreach ($data['selected'] ?? [] as $rawIndex) {
+                    $index = (int) $rawIndex;
+                    if (! isset($pageIndexes[$index], $eligible[$index])) {
+                        throw ValidationException::withMessages(['selected' => 'Há destinatário impedido ou seleção desatualizada. Atualize a prévia.']);
+                    }
+                    $pageMarks[$index] = true;
+                }
+                // Do not silently drop previously marked contacts when screening changed after preview.
+                $storedMarks = $preview['marks'] ?? array_fill_keys(array_keys($staged), true);
+                if (array_diff_key($storedMarks, $eligible, $pageIndexes) !== []) {
+                    throw ValidationException::withMessages(['selected' => 'O histórico ou CRM mudou desde a seleção. Selecione novamente os destinatários elegíveis.']);
+                }
+                $marks = array_replace(array_diff_key($marks, $pageIndexes), $pageMarks);
+                $indexes = array_keys($marks);
+                $reference = trim((string) $data['batch_reference']);
+                if ($indexes === []) {
+                    throw ValidationException::withMessages(['selected' => 'Selecione pelo menos um destinatário elegível.']);
+                }
+                if (mb_strlen($reference) < 8) {
+                    throw ValidationException::withMessages(['batch_reference' => 'Informe uma referência verdadeira e verificável que cubra o lote.']);
+                }
+                // Same encrypted permission field and send guard; clearly distinguish batch attestation.
+                $evidence = array_fill_keys($indexes, 'Autorização em lote: '.$reference);
+            } elseif ($action === 'add_reviewed') {
                 // Only individual reviews stored by the authenticated server are used.
                 // Client-provided bulk indexes or references cannot approve new records.
-                $evidence = array_intersect_key($this->availableReviewed($result['contacts'], $staged, $blocked, $seen), $marks);
+                $evidence = array_intersect_key($this->availableReviewed($result['contacts'], $staged, $blocked, $seen), $requestedMarks);
                 $indexes = array_keys($evidence);
                 if ($indexes === []) {
                     throw ValidationException::withMessages(['selected' => 'Nenhum contato revisado disponível para adicionar.']);
@@ -263,9 +314,13 @@ final class CampaignImportController extends Controller
                 throw ValidationException::withMessages(['selected' => 'A seleção ultrapassa o limite atual da campanha. Revise os contatos; nenhuma cota foi ampliada.']);
             }
             $newExpected = DB::transaction(function () use ($owner, $wizard, $preview, $selected, $expected, $transfer): array {
-                $emails = array_map(static fn (array $item): string => $item['contact']['email'], $selected);
-                if ($this->blocked($emails) !== []) {
-                    throw ValidationException::withMessages(['selected' => 'Há endereços descadastrados ou bloqueados. Atualize a lista; nada foi adicionado.']);
+                // Same gate used by CampaignSendPolicy; policy updates and selection commit are serialized.
+                DB::table('email_campaign_dispatch_gates')->where('id', 1)->lockForUpdate()->first();
+                if (count($expected) + count($selected) > $this->cap()) {
+                    throw ValidationException::withMessages(['selected' => 'A capacidade da campanha mudou. Confira a seleção atualizada.']);
+                }
+                if (app(CampaignImportChecksV3039::class)->blocked(array_column($selected, 'contact'), $owner) !== []) {
+                    throw ValidationException::withMessages(['selected' => 'O histórico, CRM ou bloqueios mudaram. Atualize a lista; nada foi adicionado.']);
                 }
                 foreach ($selected as $item) {
                     $contact = $item['contact'];
@@ -296,6 +351,10 @@ final class CampaignImportController extends Controller
             $request->session()->put('campaigns_wizard_v93_'.$wizard, $state);
         } catch (ValidationException $exception) {
             return $this->back($wizard, $page)->withErrors($exception->errors());
+        }
+
+        if ($action === 'add_batch') {
+            return redirect()->route('campaigns.wizard-v93', ['wizard_id' => $wizard, 'passo' => 'mensagem'])->with('import_notice', count($selected).' destinatário(s) adicionado(s). Nenhum e-mail enviado.');
         }
 
         return $this->back($wizard, $page)->with('import_notice', count($selected).' contato(s) revisado(s) adicionado(s) à seleção. Nenhum e-mail enviado.');
@@ -345,23 +404,7 @@ final class CampaignImportController extends Controller
 
     private function cap(): int
     {
-        return max(1, min(1000, (int) config('campaign_mail.max_recipients', 100)));
-    }
-
-    /**
-     * @param  list<string>  $emails
-     * @return array<string,true>
-     */
-    private function blocked(array $emails): array
-    {
-        $result = [];
-        foreach (array_chunk($emails, 500) as $chunk) {
-            foreach (EmailCampaignSuppression::query()->whereIn('normalized_email', $chunk)->pluck('normalized_email') as $address) {
-                $result[(string) $address] = true;
-            }
-        }
-
-        return $result;
+        return CampaignRecipientCapacityV3040::limit();
     }
 
     /**

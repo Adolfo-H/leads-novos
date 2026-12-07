@@ -6,6 +6,7 @@ use App\Models\EmailCampaignSuppression;
 use App\Services\Contacts\ReceitaContactChannels;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
@@ -55,7 +56,7 @@ final class CampaignAudience
      */
     public function resolve(array $keys, ?int $importOwnerId = null): array
     {
-        $cap = max(1, min(1000, (int) config('campaign_mail.max_recipients', 100)));
+        $cap = CampaignRecipientCapacityV3040::limit();
         $keys = array_values(array_unique($keys));
         if (count($keys) > $cap) {
             throw new InvalidArgumentException('A campanha ultrapassa o limite de destinatários configurado.');
@@ -65,10 +66,15 @@ final class CampaignAudience
             return [];
         }
 
-        $people = $this->query('', 'all')
-            ->whereIn('source_key', $keys)
-            ->get(['source_key', 'email', 'person_name', 'company_name', 'job_title'])
-            ->keyBy('source_key');
+        /** @var Collection<string, stdClass> $people */
+        $people = collect();
+        // Imported UUIDs do not require scanning the three general sources. Bound each query.
+        $regularKeys = array_values(array_filter($keys, static fn (string $key): bool => ! str_starts_with($key, 'import:')));
+        foreach (array_chunk($regularKeys, 400) as $chunk) {
+            foreach ($this->query('', 'all')->whereIn('source_key', $chunk)->get(['source_key', 'email', 'person_name', 'company_name', 'job_title']) as $person) {
+                $people->put((string) $person->source_key, $person);
+            }
+        }
 
         // Imported contacts never appear in the general directory / bulk filtered selection.
         // Only reviewed records owned by the current commercial manager can resolve.
@@ -77,13 +83,15 @@ final class CampaignAudience
             $ownerId = $importOwnerId ?? (int) auth()->id();
             if ($ownerId > 0 && Schema::hasTable('email_campaign_import_contacts')) {
                 $ids = array_map(static fn (string $key): string => substr($key, 7), $importKeys);
-                $imports = DB::table('email_campaign_import_contacts')
-                    ->where('owner_id', $ownerId)->whereIn('id', $ids)
-                    ->whereNotNull('reviewed_at')->whereNotNull('permission_reference')
-                    ->selectRaw("('import:' || CAST(id AS VARCHAR)) AS source_key")
-                    ->addSelect(['email', 'person_name', 'company_name', 'job_title'])->get();
-                foreach ($imports as $person) {
-                    $people->put((string) $person->source_key, $person);
+                foreach (array_chunk($ids, 400) as $chunk) {
+                    $imports = DB::table('email_campaign_import_contacts')
+                        ->where('owner_id', $ownerId)->whereIn('id', $chunk)
+                        ->whereNotNull('reviewed_at')->whereNotNull('permission_reference')
+                        ->selectRaw("('import:' || CAST(id AS VARCHAR)) AS source_key")
+                        ->addSelect(['email', 'person_name', 'company_name', 'job_title'])->get();
+                    foreach ($imports as $person) {
+                        $people->put((string) $person->source_key, $person);
+                    }
                 }
             }
         }
@@ -111,13 +119,12 @@ final class CampaignAudience
             return [];
         }
 
-        $suppressedEmails = array_fill_keys(
-            EmailCampaignSuppression::query()
-                ->whereIn('normalized_email', array_keys($usedEmails))
-                ->pluck('normalized_email')
-                ->all(),
-            true,
-        );
+        $suppressedEmails = [];
+        foreach (array_chunk(array_keys($usedEmails), 400) as $chunk) {
+            foreach (EmailCampaignSuppression::query()->whereIn('normalized_email', $chunk)->pluck('normalized_email') as $email) {
+                $suppressedEmails[(string) $email] = true;
+            }
+        }
         $results = [];
         foreach ($keys as $key) {
             if (! isset($eligible[$key])) {

@@ -17,7 +17,7 @@ final class CampaignTimingPreview
      */
     public static function estimate(int $recipients, int $hours, array $policy): array
     {
-        $recipients = max(0, min(1000, $recipients));
+        $recipients = max(0, $recipients);
         $hours = in_array($hours, self::HOURS, true) ? $hours : 0;
         $day = max(1, $policy['day']);
         // Zero means global policy, not a duration of zero hours.
