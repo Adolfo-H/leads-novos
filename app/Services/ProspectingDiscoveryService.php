@@ -195,6 +195,14 @@ final class ProspectingDiscoveryService
             );
         }
 
+        // A pagina seguinte deve pertencer a mesma competencia, inclusive
+        // quando um servidor antigo ignora o parametro e responde HTTP 200.
+        if ($datasetVersion !== null && $responseDatasetVersion !== $datasetVersion) {
+            throw new RuntimeException(
+                'A competência da Receita mudou durante a paginação; reinicie a descoberta.'
+            );
+        }
+
         // A27: a API de produção precisa comprovar que aplicou a exclusão fiscal.
         // Uma versão antiga do serviço Receita NÃO pode fornecer candidatos.
         if (app()->isProduction() && ($data['filters']['exclude_simples_mei'] ?? false) !== true) {

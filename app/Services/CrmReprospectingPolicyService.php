@@ -4,11 +4,13 @@ namespace App\Services;
 
 use App\Models\CompanyCrmCheck;
 use Carbon\CarbonImmutable;
-use DateTimeInterface;
-use Throwable;
 
 final class CrmReprospectingPolicyService
 {
+    public function __construct(
+        private readonly LeadOperationalClassificationService $classification,
+    ) {}
+
     /**
      * @return array{
      *     eligible: bool,
@@ -32,7 +34,7 @@ final class CrmReprospectingPolicyService
             );
 
         $lastActivityAt =
-            $this->lastCommercialActivityAt(
+            $this->classification->lastCommercialActivityAt(
                 $crm
             );
 
@@ -90,100 +92,5 @@ final class CrmReprospectingPolicyService
             'next_allowed_at' => $nextAllowedAt
                 ->toIso8601String(),
         ];
-    }
-
-    private function lastCommercialActivityAt(
-        CompanyCrmCheck $crm
-    ): ?CarbonImmutable {
-        $latest = null;
-
-        /*
-         * Último contato registrado no HubSpot.
-         */
-        $lastContactedAt =
-            $this->parseDate(
-                $crm->getAttribute(
-                    'last_contacted_at'
-                )
-            );
-
-        if ($lastContactedAt !== null) {
-            $latest =
-                $lastContactedAt;
-        }
-
-        /*
-         * Também consideramos a data de
-         * fechamento dos negócios encerrados.
-         */
-        $rawMetadata =
-            $crm->getAttribute(
-                'metadata'
-            );
-
-        $metadata =
-            is_array($rawMetadata)
-                ? $rawMetadata
-                : [];
-
-        $deals =
-            $metadata['deals']
-            ?? [];
-
-        if (is_array($deals)) {
-            foreach ($deals as $deal) {
-                if (! is_array($deal)) {
-                    continue;
-                }
-
-                $closedAt =
-                    $this->parseDate(
-                        $deal[
-                            'closed_at'
-                        ] ?? null
-                    );
-
-                if ($closedAt === null) {
-                    continue;
-                }
-
-                if (
-                    $latest === null
-                    || $closedAt->greaterThan(
-                        $latest
-                    )
-                ) {
-                    $latest =
-                        $closedAt;
-                }
-            }
-        }
-
-        return $latest;
-    }
-
-    private function parseDate(
-        mixed $value
-    ): ?CarbonImmutable {
-        if ($value instanceof DateTimeInterface) {
-            return CarbonImmutable::instance(
-                $value
-            );
-        }
-
-        if (
-            ! is_string($value)
-            || trim($value) === ''
-        ) {
-            return null;
-        }
-
-        try {
-            return CarbonImmutable::parse(
-                $value
-            );
-        } catch (Throwable) {
-            return null;
-        }
     }
 }

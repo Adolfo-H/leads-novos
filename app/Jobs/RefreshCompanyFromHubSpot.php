@@ -114,12 +114,9 @@ class RefreshCompanyFromHubSpot implements ShouldBeUnique, ShouldQueue
         HubSpotRefreshDiffService $diff,
         HubSpotRefreshRunService $runs,
     ): void {
-        if (
-            $this->refreshItemId !== null
-        ) {
-            $runs->markRunning(
-                $this->refreshItemId
-            );
+        if ($this->refreshItemId !== null
+            && ! $runs->markRunning($this->refreshItemId, $this->companyId)) {
+            return;
         }
 
         /*

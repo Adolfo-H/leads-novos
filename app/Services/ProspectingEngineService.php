@@ -64,227 +64,70 @@ final class ProspectingEngineService
 
         $maxPages = 20;
 
-        $items = [];
-
         $seenRoots = [];
-
+        $newItems = [];
+        $knownCount = 0;
         $lastFilters = [];
         $datasetVersion = null;
 
-        /*
-         * Memória do próprio motor:
-         *
-         * mesmo que uma empresa ainda esteja
-         * em processamento, não oferecemos
-         * novamente em outra execução.
-         */
-        for (
-            $page = 0;
-            $page < $maxPages;
-            $page++
-        ) {
-            $pageResult =
-                $this->discovery->discover(
-                    limit: $pageSize,
-                    offset: $offset
-                        + (
-                            $page
-                            * $pageSize
-                        ),
-                    states: $states,
-                    cnaes: $cnaes,
-                    minCapital: $minCapital,
-                    sizeCodes: $sizeCodes,
-                    datasetVersion: $datasetVersion,
-                );
+        for ($page = 0; $page < $maxPages; $page++) {
+            $pageResult = $this->discovery->discover(
+                limit: $pageSize,
+                offset: $offset + ($page * $pageSize),
+                states: $states,
+                cnaes: $cnaes,
+                minCapital: $minCapital,
+                sizeCodes: $sizeCodes,
+                datasetVersion: $datasetVersion,
+            );
 
-            $datasetVersion =
-                $pageResult[
-                    'dataset_version'
-                ];
+            $datasetVersion = $pageResult['dataset_version'];
+            $lastFilters = $pageResult['filters'];
 
-            $lastFilters =
-                $pageResult[
-                    'filters'
-                ];
-
-            // A27: uma página bruta pode conter somente optantes excluídos.
+            // A27: uma pagina bruta pode conter somente optantes excluidos.
             $sourceRows = $pageResult['source_row_count'];
             if ($sourceRows === 0) {
                 break;
             }
 
-            foreach (
-                $pageResult[
-                    'items'
-                ] as $item
-            ) {
-                $root =
-                    $item[
-                        'cnpj_root'
-                    ];
-
-                if (
-                    isset(
-                        $seenRoots[
-                            $root
-                        ]
-                    )
-                ) {
+            $pageItems = [];
+            $pageRoots = [];
+            foreach ($pageResult['items'] as $item) {
+                $root = $item['cnpj_root'];
+                if (isset($seenRoots[$root])) {
                     continue;
                 }
 
-                $seenRoots[
-                    $root
-                ] = true;
-
-                $items[] =
-                    $item;
+                $seenRoots[$root] = true;
+                // Preserve string roots (including leading zeros), not array_keys()
+                // which converts some numeric CNPJ roots to integer keys.
+                $pageRoots[] = $root;
+                $pageItems[] = $item;
             }
 
-            /*
-             * Buscamos mais candidatos do que
-             * o solicitado porque empresas já
-             * conhecidas serão removidas depois.
-             */
-            if (
-                count($items)
-                >= $limit * 4
-            ) {
-                $rootsSoFar =
-                    array_keys(
-                        $seenRoots
-                    );
-
-                $knownRootsSoFar =
-                    $this->knownRoots(
-                        $rootsSoFar
-                    );
-
-                $knownLookupSoFar =
-                    array_fill_keys(
-                        $knownRootsSoFar,
-                        true
-                    );
-
-                $newCountSoFar =
-                    count(
-                        array_filter(
-                            $items,
-                            static fn (
-                                array $item
-                            ): bool => ! isset(
-                                $knownLookupSoFar[
-                                    $item[
-                                        'cnpj_root'
-                                    ]
-                                ]
-                            )
-                        )
-                    );
-
-                if (
-                    $newCountSoFar
-                    >= $limit
-                ) {
-                    break;
+            // Each distinct root is looked up once, in a bounded page (<= 250).
+            $knownLookup = array_fill_keys($this->knownRoots($pageRoots), true);
+            foreach ($pageItems as $item) {
+                if (isset($knownLookup[$item['cnpj_root']])) {
+                    $knownCount++;
+                } elseif (count($newItems) < $limit) {
+                    $newItems[] = $item;
                 }
             }
 
-            // O fim do cursor considera as linhas brutas, não as filtradas.
-            if ($sourceRows < $pageSize) {
+            // Counters describe every distinct candidate actually examined,
+            // not a projected total of the national Receita dataset.
+            if (count($newItems) >= $limit || $sourceRows < $pageSize) {
                 break;
             }
         }
 
-        if ($items === []) {
-            return [
-                'items' => [],
-                'discovered_count' => 0,
-                'known_count' => 0,
-                'new_count' => 0,
-                'dataset_version' => $datasetVersion,
-                'filters' => $lastFilters,
-            ];
-        }
-
-        $roots =
-            array_values(
-                array_unique(
-                    array_map(
-                        static fn (
-                            array $item
-                        ): string => $item[
-                                'cnpj_root'
-                            ],
-                        $items
-                    )
-                )
-            );
-
-        $knownRoots =
-            $this->knownRoots(
-                $roots
-            );
-
-        $knownLookup =
-            array_fill_keys(
-                $knownRoots,
-                true
-            );
-
-        $newItems =
-            array_values(
-                array_filter(
-                    $items,
-                    static fn (
-                        array $item
-                    ): bool => ! isset(
-                        $knownLookup[
-                            $item[
-                                'cnpj_root'
-                            ]
-                        ]
-                    )
-                )
-            );
-
-        $newItems =
-            array_slice(
-                $newItems,
-                0,
-                $limit
-            );
-
-        $knownInDiscovery =
-            count(
-                array_filter(
-                    $roots,
-                    static fn (
-                        string $root
-                    ): bool => isset(
-                        $knownLookup[
-                            $root
-                        ]
-                    )
-                )
-            );
-
         return [
             'items' => $newItems,
-
-            'discovered_count' => count(
-                $items
-            ),
-
-            'known_count' => $knownInDiscovery,
-
-            'new_count' => count(
-                $newItems
-            ),
-
+            'discovered_count' => count($seenRoots),
+            'known_count' => $knownCount,
+            'new_count' => count($newItems),
             'dataset_version' => $datasetVersion,
-
             'filters' => $lastFilters,
         ];
     }

@@ -371,7 +371,8 @@ def query_prospects(
                             ELSE 1
                         END,
 
-                        e.order_number
+                        e.order_number,
+                        e.cnpj
                 ) AS root_rank
 
             FROM read_parquet(?) e
@@ -502,7 +503,9 @@ def query_prospects(
                         share_capital DESC
                             NULLS LAST,
 
-                        corporate_name
+                        corporate_name,
+                        cnpj_root,
+                        cnpj
                 ) AS bucket_rank
 
             FROM roots
@@ -666,7 +669,13 @@ def query_prospects(
     source_row_count = len(rows)
     tax_connection = connect_tax(manifest["period"])
     try:
-        tax_by_root = tax_statuses(tax_connection, [str(row[0]) for row in rows])
+        tax_by_root = {}
+        # The internal fiscal lookup accepts at most 500 roots; the prospects
+        # endpoint accepts 1000. Keep the exact raw pagination and fail closed
+        # on any chunk error (no partial response is returned).
+        for start in range(0, len(rows), 400):
+            roots = [str(row[0]) for row in rows[start:start + 400]]
+            tax_by_root.update(tax_statuses(tax_connection, roots))
     finally:
         tax_connection.close()
     rows = [row for row in rows if tax_by_root[str(row[0])]["regime"] == "nao_optante"]

@@ -6,6 +6,7 @@ use App\Jobs\RefreshCompanyFromHubSpot;
 use App\Models\Company;
 use App\Models\HubSpotRefreshItem;
 use App\Models\HubSpotRefreshRun;
+use DateTimeInterface;
 use Illuminate\Support\Facades\DB;
 
 final class HubSpotRefreshRunService
@@ -144,24 +145,53 @@ final class HubSpotRefreshRunService
         return $run->refresh();
     }
 
-    public function markRunning(
-        int $itemId
-    ): void {
-        HubSpotRefreshItem::query()
-            ->whereKey(
-                $itemId
-            )
-            ->where(
-                'status',
-                'queued'
-            )
-            ->update([
+    /**
+     * Revalida o item antes de qualquer chamada remota, inclusive em retries.
+     * Um job antigo não pode voltar a atualizar um item já concluído.
+     */
+    public function markRunning(int $itemId, ?int $companyId = null): bool
+    {
+        return DB::transaction(function () use ($itemId, $companyId): bool {
+            $query = HubSpotRefreshItem::query()
+                ->whereKey($itemId)
+                ->whereIn('status', ['queued', 'running'])
+                ->whereHas('run', function ($run): void {
+                    $run->whereIn('status', ['queued', 'running']);
+                });
+
+            if ($companyId !== null) {
+                $query->where('company_id', $companyId);
+            }
+
+            $item = $query->lockForUpdate()->first();
+            if ($item === null) {
+                return false;
+            }
+
+            $item->forceFill([
                 'status' => 'running',
-
-                'started_at' => now(),
-
+                'started_at' => $item->started_at ?? now(),
                 'updated_at' => now(),
-            ]);
+            ])->save();
+
+            return true;
+        });
+    }
+
+    /**
+     * A seleção inicial do recuperador pode ficar desatualizada.
+     * A reserva condicional evita que dois recuperadores renovem o mesmo item.
+     */
+    public function reserveStaleItem(int $itemId, DateTimeInterface $cutoff): bool
+    {
+        return HubSpotRefreshItem::query()
+            ->whereKey($itemId)
+            ->whereIn('status', ['queued', 'running'])
+            ->where('updated_at', '<=', $cutoff)
+            ->whereHas('run', function ($run): void {
+                $run->whereIn('status', ['queued', 'running']);
+            })
+            ->update(['updated_at' => now()]) === 1;
     }
 
     /**
