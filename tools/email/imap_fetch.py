@@ -35,6 +35,32 @@ def metadata(imap, folder):
     return int(uidnext_match.group(1)), uidvalidity_match.group(1)
 
 
+class DsnFetchError(RuntimeError):
+    """Temporary/incomplete DSN retrieval must never advance the cursor."""
+
+
+def read_delivery_report(imap, uid):
+    # Size first, no attachments or bodies from ordinary messages. Treat an
+    # incomplete server response as a retryable batch failure, not a non-DSN.
+    size_status, size_parts = imap.uid("FETCH", str(uid), "(RFC822.SIZE)")
+    raw_size = b" ".join(p for p in size_parts if isinstance(p, bytes)) if size_parts else b""
+    size_match = re.search(rb"RFC822.SIZE\s+(\d+)", raw_size)
+    if size_status != "OK" or size_match is None:
+        raise DsnFetchError("Falha ao obter tamanho do DSN")
+    size = int(size_match.group(1))
+    if size < 1:
+        raise DsnFetchError("Tamanho do DSN inconsistente")
+    if size > MAX_DSN_BYTES:
+        return None  # Keep the original size limit; never fetch oversized reports.
+    status, parts = imap.uid("FETCH", str(uid), "(BODY.PEEK[])")
+    if status != "OK" or not parts:
+        raise DsnFetchError("Falha ao ler DSN")
+    raw = next((p[1] for p in parts if isinstance(p, tuple) and isinstance(p[1], bytes)), None)
+    if raw is None or len(raw) != size:
+        raise DsnFetchError("DSN incompleto")
+    return extract_dsn(raw)
+
+
 def run():
     cfg = json.load(sys.stdin)
     host = str(cfg["host"])
@@ -70,6 +96,8 @@ def run():
                 "initialized": True,
                 "messages": [],
                 "message_errors": [],
+                "has_more": False,
+                "backfill": False,
             }
 
         if backfill_days:
@@ -83,7 +111,9 @@ def run():
             raise RuntimeError("Falha na busca de UIDs IMAP")
         raw = searched[0] or b""
         ids = [int(x) for x in raw.split() if x.isdigit() and (backfill_days or int(x) > since_uid)]
-        ids = sorted(set(ids))[-maximum:] if backfill_days else sorted(set(ids))[:maximum]
+        ids = sorted(set(ids))
+        has_more = not backfill_days and len(ids) > maximum
+        ids = ids[-maximum:] if backfill_days else ids[:maximum]
         items = []
         message_errors = []
         last_uid = since_uid
@@ -120,18 +150,15 @@ def run():
                 # Nao ler corpo de mensagem pessoal, nem marcar como lida.
                 if (message.get_content_type().lower() == "multipart/report"
                         and str(message.get_param("report-type", header="content-type") or "").lower() == "delivery-status"):
-                    size_status, size_parts = imap.uid("FETCH", str(uid), "(RFC822.SIZE)")
-                    raw_size = b" ".join(p for p in size_parts if isinstance(p, bytes)) if size_parts else b""
-                    size_match = re.search(rb"RFC822.SIZE\s+(\d+)", raw_size)
-                    if size_status == "OK" and size_match and int(size_match.group(1)) <= MAX_DSN_BYTES:
-                        full_status, full_parts = imap.uid("FETCH", str(uid), "(BODY.PEEK[])")
-                        if full_status == "OK" and full_parts:
-                            raw_dsn = next((p[1] for p in full_parts if isinstance(p, tuple) and isinstance(p[1], bytes)), None)
-                            if raw_dsn is not None and len(raw_dsn) <= MAX_DSN_BYTES:
-                                structured = extract_dsn(raw_dsn)
-                                if structured is not None:
-                                    item["bounce"] = structured
+                    item["delivery_report"] = True
+                    structured = read_delivery_report(imap, uid)
+                    if structured is not None:
+                        item["bounce"] = structured
                 items.append(item)
+            except (DsnFetchError, imaplib.IMAP4.error, OSError):
+                # An unavailable DSN/connection is not a permanent parser error.
+                # Return no batch, so Laravel does not advance past this UID.
+                raise
             except Exception as exc:
                 # Parsing is isolated per UID; the error type is returned without message data.
                 message_errors.append({"uid": uid, "error_type": type(exc).__name__})
@@ -144,6 +171,8 @@ def run():
             "initialized": False,
             "messages": items,
             "message_errors": message_errors,
+            "has_more": has_more,
+            "backfill": bool(backfill_days),
         }
 
 

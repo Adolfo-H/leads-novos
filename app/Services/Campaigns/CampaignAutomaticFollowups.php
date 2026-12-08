@@ -36,14 +36,19 @@ final class CampaignAutomaticFollowups
                     ->where('initial.status', 'completed')
                     ->whereNotNull('initial.completed_at');
             })
-            ->orderBy('id')
-            ->limit(15)
-            ->pluck('id');
+            ->select('id')
+            ->lazyById(50);
 
         $started = 0;
-        foreach ($ids as $id) {
+        foreach ($ids as $row) {
+            $id = (int) $row->id;
+            // Limit starts, not the candidates considered. Future/expired plans
+            // with smaller IDs must not starve a due plan in a later batch.
+            if ($started >= 15) {
+                break;
+            }
             try {
-                $started += $this->startNextRound((int) $id) ? 1 : 0;
+                $started += $this->startNextRound($id) ? 1 : 0;
             } catch (\Throwable $exception) {
                 report($exception);
                 Log::warning('Automatic campaign round needs review', [

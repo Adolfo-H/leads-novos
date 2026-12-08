@@ -22,9 +22,12 @@ final class PrepareCampaignFollowupDrafts extends Command
         $globalEnabled = (bool) config('campaign_mail.followup_drafts_enabled', false);
         $rows = DB::table('email_campaign_sequences')->where('status', 'planned')
             ->when(! $globalEnabled, static fn ($q) => $q->where('auto_prepare', true))
-            ->orderBy('id')->limit(20)->get();
+            ->lazyById(50);
         $prepared = 0;
         foreach ($rows as $row) {
+            if ($prepared >= 20) {
+                break;
+            }
             $user = User::query()->find((int) $row->created_by);
             if ($user === null || ! $user->isCommercialManager()) {
                 continue;

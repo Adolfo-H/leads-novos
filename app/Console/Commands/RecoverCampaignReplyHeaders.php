@@ -123,7 +123,7 @@ final class RecoverCampaignReplyHeaders extends Command
             /** @var array{uidvalidity:string,last_uid:int,initialized:bool,messages:list<array<string,mixed>>} $batch */
             $batch = $decoded;
             // Caixa vazia: não criar cursor artificial em UID=0 nem reabrir o histórico pessoal.
-            $matched = $decoded['scanned'] > 0 ? $inbox->import($mailbox, $batch) : 0;
+            $matched = $decoded['scanned'] > 0 ? $inbox->import($mailbox, $batch, true) : 0;
             $this->info('Cabeçalhos recentes examinados: '.$decoded['scanned']);
             $this->info('Respostas vinculadas a campanhas ou testes: '.$matched);
             if ($decoded['limited']) {
