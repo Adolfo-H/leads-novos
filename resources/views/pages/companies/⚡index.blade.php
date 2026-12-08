@@ -248,8 +248,14 @@ new class extends Component
         $statusLabels = ['ATIVA' => 'Ativa', 'SUSPENSA' => 'Suspensa', 'INAPTA' => 'Inapta', 'BAIXADA' => 'Baixada', 'NULA' => 'Nula'];
         $number = static fn ($value) => number_format((int) $value, 0, ',', '.');
         $companiesTotal = \App\Models\Company::query()->count();
-        $establishmentsTotal = \App\Models\Establishment::query()->count();
-        $activeEstablishmentsTotal = \App\Models\Establishment::query()->where('registration_status', 'ATIVA')->count();
+        $establishmentTotals = \App\Models\Establishment::query()
+            ->selectRaw(
+                'COUNT(*) AS establishments_total, COALESCE(SUM(CASE WHEN registration_status = ? THEN 1 ELSE 0 END), 0) AS active_establishments_total',
+                ['ATIVA']
+            )
+            ->firstOrFail();
+        $establishmentsTotal = (int) $establishmentTotals->establishments_total;
+        $activeEstablishmentsTotal = (int) $establishmentTotals->active_establishments_total;
     @endphp
 
     <header class="ec-e01-header eccl-header">

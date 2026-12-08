@@ -51,7 +51,7 @@ final class CampaignManager
                 throw new LogicException('Campaign dispatch quota gate is missing.');
             }
 
-            if (count($candidates) > CampaignRecipientCapacityV3040::limit()) {
+            if (count($candidates) > CampaignRecipientCapacity::limit()) {
                 throw ValidationException::withMessages(['recipients' => 'A capacidade da campanha mudou. Confira a seleção.']);
             }
 

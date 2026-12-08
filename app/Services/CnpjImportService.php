@@ -9,16 +9,11 @@ use Illuminate\Support\Facades\DB;
 
 final class CnpjImportService
 {
-    /**
-     * @param  array<int, string|int|float>  $values
-     */
-    public function import(
-        array $values,
-        ?int $userId = null,
-        string $sourceType = 'manual',
-        ?string $filename = null,
-    ): ImportBatch {
-        $maxRows = max(
+    private const ITEM_INSERT_CHUNK_SIZE = 80;
+
+    public function maxRows(): int
+    {
+        return max(
             1,
             min(
                 10000,
@@ -28,6 +23,18 @@ final class CnpjImportService
                 )
             )
         );
+    }
+
+    /**
+     * @param  array<int, string|int|float>  $values
+     */
+    public function import(
+        array $values,
+        ?int $userId = null,
+        string $sourceType = 'manual',
+        ?string $filename = null,
+    ): ImportBatch {
+        $maxRows = $this->maxRows();
 
         if (count($values) > $maxRows) {
             throw new \InvalidArgumentException(
@@ -57,6 +64,7 @@ final class CnpjImportService
             $invalid = 0;
             $duplicates = 0;
             $existing = 0;
+            $totalRows = 0;
 
             // Bound IN lists below SQLite's parameter limit and avoid one lookup per row.
             foreach (
@@ -110,6 +118,8 @@ final class CnpjImportService
                         ] = $establishment->company_id;
                     }
                 }
+
+                $itemRows = [];
 
                 foreach ($chunk as $index => $rawValue) {
                     $raw = trim(
@@ -195,7 +205,11 @@ final class CnpjImportService
                             ]
                             : null;
 
-                    $batch->items()->create([
+                    $timestamp = now();
+
+                    $itemRows[] = [
+                        'import_batch_id' => $batch->id,
+
                         'row_number' => $index + 1,
 
                         'raw_cnpj' => $rawForStorage,
@@ -218,17 +232,39 @@ final class CnpjImportService
 
                         'error_message' => $error,
 
-                        'metadata' => $metadata,
-                    ]);
+                        'metadata' => $metadata === null
+                            ? null
+                            : json_encode(
+                                $metadata,
+                                JSON_UNESCAPED_UNICODE
+                                    | JSON_THROW_ON_ERROR
+                            ),
+
+                        'created_at' => $timestamp,
+
+                        'updated_at' => $timestamp,
+                    ];
+
+                    $totalRows++;
+                }
+
+                if ($itemRows !== []) {
+                    foreach (
+                        array_chunk(
+                            $itemRows,
+                            self::ITEM_INSERT_CHUNK_SIZE
+                        ) as $insertChunk
+                    ) {
+                        DB::table('import_items')
+                            ->insert($insertChunk);
+                    }
                 }
             }
 
             $batch->update([
                 'status' => 'ready',
 
-                'total_rows' => $batch
-                    ->items()
-                    ->count(),
+                'total_rows' => $totalRows,
 
                 'valid_rows' => $valid,
 
@@ -239,9 +275,7 @@ final class CnpjImportService
                 'existing_rows' => $existing,
             ]);
 
-            return $batch->fresh([
-                'items',
-            ]);
+            return $batch;
         });
     }
 

@@ -223,7 +223,7 @@ it('enriches a queued cnpj into a company', function () {
     $batch = app(
         CnpjImportService::class
     )->import([
-        $cnpj,
+        $cnpj.str_repeat('.', 46),
     ]);
 
     $item =
@@ -233,7 +233,29 @@ it('enriches a queued cnpj into a company', function () {
 
     $item->update([
         'status' => 'queued',
+        'metadata' => array_merge(
+            $item->metadata ?? [],
+            [
+                'queue' => [
+                    'last_enqueued_at' => '2026-12-07T12:00:00+00:00',
+                ],
+            ]
+        ),
     ]);
+
+    expect(
+        data_get(
+            $item->metadata,
+            'input.raw_truncated'
+        )
+    )->toBeTrue();
+
+    expect(
+        data_get(
+            $item->metadata,
+            'queue.last_enqueued_at'
+        )
+    )->not->toBeNull();
 
     EnrichImportItem::dispatchSync(
         $item->id
@@ -247,6 +269,20 @@ it('enriches a queued cnpj into a company', function () {
 
     expect(
         $item->company_id
+    )->not->toBeNull();
+
+    expect(
+        data_get(
+            $item->metadata,
+            'input.raw_truncated'
+        )
+    )->toBeTrue();
+
+    expect(
+        data_get(
+            $item->metadata,
+            'queue.last_enqueued_at'
+        )
     )->not->toBeNull();
 
     $company =

@@ -51,6 +51,19 @@ new class extends Component
             return;
         }
 
+        $maxRows = $service->maxRows();
+
+        if (count($values) > $maxRows) {
+            $this->addError(
+                'input',
+                'O lote excede o limite de '
+                    .$maxRows
+                    .' registros por importação.'
+            );
+
+            return;
+        }
+
         $batch = $service->import(
             values: $values,
             userId: auth()->id(),
@@ -365,7 +378,6 @@ new class extends Component
                 });
             })
             ->with([
-                'company.establishments',
                 'company.icpScore',
                 'company.crmCheck',
             ])
@@ -377,9 +389,21 @@ new class extends Component
     #[Computed]
     public function recentBatches()
     {
+        $limit = max(
+            3,
+            min(
+                100,
+                $this->historyLimit
+            )
+        );
+
         return ImportBatch::query()
             ->latest()
-            ->limit(max(3, min(100, $this->historyLimit)))
+            ->limit(
+                $limit < 100
+                    ? $limit + 1
+                    : $limit
+            )
             ->get();
     }
 

@@ -3,7 +3,7 @@
 namespace App\Services\Campaigns;
 
 /** Selection capacity only; never changes the dispatcher, SMTP quotas or authorization. */
-final class CampaignRecipientCapacityV3040
+final class CampaignRecipientCapacity
 {
     public static function limit(): int
     {

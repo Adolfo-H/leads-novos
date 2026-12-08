@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use App\Models\User;
 use App\Services\Contacts\WhatsappCompanyChannelLink;
+use App\Support\Cnpj;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -158,11 +159,17 @@ final class WhatsappCompanyLinksV16 extends Component
 
         if (mb_strlen($term) >= 2 && $selectedCount > 0) {
             $like = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $term).'%';
-            $cnpjDigits = (string) preg_replace('/\D+/', '', $term);
-            $local = DB::table('companies')->where(static function ($query) use ($like, $cnpjDigits): void {
+            $normalizedCnpj = Cnpj::normalize($term);
+            $cnpjDigits = preg_replace('/\D+/', '', $normalizedCnpj) ?? '';
+            $isAlphanumericCnpj = (strlen($normalizedCnpj) === 8 && preg_match('/[A-Z]/', $normalizedCnpj) === 1)
+                || (Cnpj::isWellFormed($normalizedCnpj) && Cnpj::isAlphanumeric($normalizedCnpj));
+            $cnpjRoot = $isAlphanumericCnpj
+                ? substr($normalizedCnpj, 0, 8)
+                : (strlen($cnpjDigits) >= 4 ? substr($cnpjDigits, 0, 8) : '');
+            $local = DB::table('companies')->where(static function ($query) use ($like, $cnpjRoot): void {
                 $query->whereRaw("LOWER(corporate_name) LIKE ? ESCAPE '!'", [$like]);
-                if (strlen($cnpjDigits) >= 4) {
-                    $query->orWhere('cnpj_root', 'like', '%'.substr($cnpjDigits, 0, 8).'%');
+                if ($cnpjRoot !== '') {
+                    $query->orWhere('cnpj_root', 'like', '%'.$cnpjRoot.'%');
                 }
             })->orderBy('corporate_name')->limit(12)->get(['id', 'corporate_name as name'])
                 ->map(static fn (object $item): array => [

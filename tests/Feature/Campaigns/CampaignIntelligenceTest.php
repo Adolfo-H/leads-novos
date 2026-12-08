@@ -6,6 +6,8 @@ use App\Models\EmailCampaign;
 use App\Models\EmailCampaignRecipient;
 use App\Models\EmailCampaignReply;
 use App\Models\EmailCampaignSuppression;
+use App\Models\HubSpotCompany;
+use App\Models\HubSpotContact;
 use App\Models\User;
 use App\Services\Campaigns\CampaignHumanReplies;
 use App\Services\Campaigns\CampaignSegmentation;
@@ -35,7 +37,7 @@ beforeEach(function (): void {
     Queue::fake();
 });
 
-it('restricts intelligence to authenticated managers', function (): void {
+it('allows authenticated sellers and managers to view intelligence', function (): void {
     $this->get(route('campaigns.intelligence.index'))->assertRedirect();
     $seller = tap(User::factory()->create(['email_verified_at' => now()]), function (User $u): void {
         $u->forceFill(['commercial_role' => User::ROLE_SELLER])->save();
@@ -46,6 +48,21 @@ it('restricts intelligence to authenticated managers', function (): void {
     });
     $this->actingAs($manager)->get(route('campaigns.intelligence.index'))->assertOk();
     Mail::assertNothingSent();
+});
+
+it('does not allow a seller to create an intelligence segment', function (): void {
+    $seller = tap(User::factory()->create(['email_verified_at' => now()]), function (User $u): void {
+        $u->forceFill(['commercial_role' => User::ROLE_SELLER])->save();
+    });
+
+    $this->actingAs($seller)->post(route('campaigns.intelligence.segments.save'), [
+        'segment_name' => 'Gestores fiscais',
+        'origin' => 'manual',
+    ])->assertForbidden();
+
+    expect(DB::table('email_campaign_segments')->count())->toBe(0);
+    Mail::assertNothingSent();
+    Queue::assertNothingPushed();
 });
 
 it('segments real manual contacts and respects suppression', function (): void {
@@ -68,6 +85,43 @@ it('creates a segment record but not a campaign or mail', function (): void {
     ])->assertRedirect(route('campaigns.intelligence.index'));
     expect(DB::table('email_campaign_segments')->count())->toBe(1)
         ->and(EmailCampaign::query()->count())->toBe($original);
+    Mail::assertNothingSent();
+    Queue::assertNothingPushed();
+});
+
+it('does not create an intelligence draft from a customer-company contact', function (): void {
+    $manager = tap(User::factory()->create(['email_verified_at' => now()]), function (User $u): void {
+        $u->forceFill(['commercial_role' => User::ROLE_MANAGER])->save();
+    });
+    $company = HubSpotCompany::query()->create([
+        'hubspot_id' => 'intelligence-customer-1',
+        'name' => 'Empresa cliente',
+        'lifecycle_stage' => 'customer',
+    ]);
+    $contact = HubSpotContact::query()->create([
+        'hubspot_id' => 'intelligence-contact-1',
+        'email' => 'associated-customer@example.org',
+        'lifecycle_stage' => 'lead',
+    ]);
+    $company->contacts()->attach($contact->id, ['is_primary' => true]);
+    $segmentId = DB::table('email_campaign_segments')->insertGetId([
+        'name' => 'Segmento de teste',
+        'filters' => json_encode(['origin' => 'hubspot', 'exclude_customers' => '1'], JSON_THROW_ON_ERROR),
+        'created_by' => $manager->id,
+        'created_at' => now('UTC'),
+        'updated_at' => now('UTC'),
+    ]);
+
+    $this->actingAs($manager)->post(route('campaigns.intelligence.draft'), [
+        'segment_id' => $segmentId,
+        'name' => 'Rascunho de teste',
+        'subject' => 'Assunto de teste',
+        'body' => 'Conteudo de teste sem envio.',
+        'basis_reviewed' => '1',
+    ])->assertSessionHasErrors('draft');
+
+    expect(EmailCampaign::query()->count())->toBe(0)
+        ->and(EmailCampaignRecipient::query()->count())->toBe(0);
     Mail::assertNothingSent();
     Queue::assertNothingPushed();
 });

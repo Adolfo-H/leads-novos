@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\ReadsStringCommandInput;
 use App\Services\CompanyGroupEnrichmentService;
 use App\Services\Providers\ReceitaLocalCnpjGroupProvider;
 use App\Support\Cnpj;
@@ -10,6 +11,8 @@ use Throwable;
 
 class EnrichCompanyGroup extends Command
 {
+    use ReadsStringCommandInput;
+
     protected $signature = 'receita:enrich-group
                             {cnpj : CNPJ da matriz ou de qualquer filial}';
 
@@ -20,9 +23,7 @@ class EnrichCompanyGroup extends Command
         CompanyGroupEnrichmentService $service,
         ReceitaLocalCnpjGroupProvider $provider,
     ): int {
-        $rawCnpj = (string) $this->argument(
-            'cnpj'
-        );
+        $rawCnpj = $this->stringArgument('cnpj');
 
         $cnpj = Cnpj::normalize(
             $rawCnpj

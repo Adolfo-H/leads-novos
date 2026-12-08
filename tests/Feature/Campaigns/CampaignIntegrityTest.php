@@ -7,9 +7,13 @@ use App\Models\CustomerRegistryEntry;
 use App\Models\EmailCampaign;
 use App\Models\EmailCampaignReply;
 use App\Models\EmailCampaignSuppression;
+use App\Models\HubSpotCompany;
+use App\Models\HubSpotContact;
+use App\Models\HubSpotDeal;
 use App\Models\User;
 use App\Services\Campaigns\CampaignContent;
 use App\Services\Campaigns\CampaignDispatcher;
+use App\Services\Campaigns\CampaignImportEligibilityService;
 use App\Services\Campaigns\CampaignManager;
 use App\Services\Campaigns\CampaignSegmentation;
 use App\Services\Campaigns\CampaignSequenceGuard;
@@ -254,7 +258,11 @@ it('enforces hourly and daily quotas when queued recipients transition to sendin
         ]);
     }
 
-    foreach ($recipients as $recipient) {
+    // Exerce a cota horaria sem esgotar a cota por minuto antes dela.
+    foreach ($recipients as $index => $recipient) {
+        if ($index > 0 && $index % 5 === 0) {
+            $this->travel(61)->seconds();
+        }
         (new SendEmailCampaignRecipient(
             (int) $recipient->id,
             (string) $recipient->reservation_token,
@@ -333,6 +341,78 @@ it('excludes manually linked customers and scans past previously sent contacts b
     Mail::assertNothingSent();
     Http::assertNothingSent();
     Queue::assertNothingPushed();
+});
+
+it('excludes HubSpot customer signals recognized by import from the default segment', function (): void {
+    $company = HubSpotCompany::query()->create([
+        'hubspot_id' => 'audited-customer-1',
+        'name' => 'Empresa cliente',
+        'lifecycle_stage' => ' Customer ',
+    ]);
+    $contact = HubSpotContact::query()->create([
+        'hubspot_id' => 'audited-contact-1',
+        'email' => 'associated-customer@example.invalid',
+        'lifecycle_stage' => 'lead',
+    ]);
+    $company->contacts()->attach($contact->id, ['is_primary' => true]);
+    $customerEmails = ['associated-customer@example.invalid'];
+    foreach (['client', 'cliente', ' EvAnGeLiSt '] as $index => $stage) {
+        $email = 'customer-stage-'.$index.'@example.invalid';
+        HubSpotContact::query()->create([
+            'hubspot_id' => 'audited-contact-'.($index + 2),
+            'email' => $email,
+            'lifecycle_stage' => $stage,
+        ]);
+        $customerEmails[] = $email;
+    }
+    $wonDealContact = HubSpotContact::query()->create([
+        'hubspot_id' => 'audited-won-contact',
+        'email' => 'won-deal-contact@example.invalid',
+        'lifecycle_stage' => 'lead',
+    ]);
+    $wonDeal = HubSpotDeal::query()->create([
+        'hubspot_id' => 'audited-won-deal',
+        'is_closed' => true,
+        'is_closed_won' => true,
+    ]);
+    $wonDeal->contacts()->attach($wonDealContact->id);
+    $customerEmails[] = 'won-deal-contact@example.invalid';
+
+    $companyWithWonDeal = HubSpotCompany::query()->create([
+        'hubspot_id' => 'audited-won-company',
+        'name' => 'Empresa com negocio ganho',
+        'lifecycle_stage' => 'lead',
+    ]);
+    $companyWonDealContact = HubSpotContact::query()->create([
+        'hubspot_id' => 'audited-won-company-contact',
+        'email' => 'won-deal-company-contact@example.invalid',
+        'lifecycle_stage' => 'lead',
+    ]);
+    $companyWithWonDeal->contacts()->attach($companyWonDealContact->id, ['is_primary' => true]);
+    $companyWonDeal = HubSpotDeal::query()->create([
+        'hubspot_id' => 'audited-won-company-deal',
+        'is_closed' => true,
+        'is_closed_won' => true,
+    ]);
+    $companyWonDeal->companies()->attach($companyWithWonDeal->id, ['is_primary' => true]);
+    $customerEmails[] = 'won-deal-company-contact@example.invalid';
+
+    $segmentation = app(CampaignSegmentation::class);
+    $defaultEmails = array_column($segmentation->preview(['origin' => 'hubspot']), 'email');
+    $includedEmails = array_column($segmentation->preview([
+        'origin' => 'hubspot',
+        'exclude_customers' => '0',
+    ]), 'email');
+    $importBlocked = app(CampaignImportEligibilityService::class)->blocked(
+        array_map(static fn (string $email): array => ['email' => $email, 'company' => ''], $customerEmails),
+        package13Manager()->id,
+    );
+
+    expect(array_intersect($customerEmails, $defaultEmails))->toBe([])
+        ->and(array_intersect($customerEmails, $includedEmails))->toEqualCanonicalizing($customerEmails);
+    foreach ($customerEmails as $email) {
+        expect($importBlocked[$email] ?? null)->toBe('client');
+    }
 });
 
 it('reports campaign queue and compliance totals without exposing recipient data or dispatching', function (): void {

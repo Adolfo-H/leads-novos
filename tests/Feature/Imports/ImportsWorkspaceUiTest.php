@@ -96,7 +96,7 @@ it('keeps polling and ready actions available during processing', function () {
         ->call('openBatch', $batch->id)
         ->assertSee('Enriquecendo')
         ->assertSee('Iniciar enriquecimento')
-        ->assertSee('wire:poll.2s="refreshCurrentBatch"', false)
+        ->assertSee('wire:poll.5s="refreshCurrentBatch"', false)
         ->assertDontSee('Enriquecimento concluído');
 
     Queue::assertNothingPushed();

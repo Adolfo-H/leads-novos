@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\ReadsStringCommandInput;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -9,6 +10,8 @@ use Illuminate\Support\Facades\DB;
 /** Canal local Ubuntu -> PostgreSQL. Sem endpoints web, senhas ou execução de shell. */
 final class WhatsappWebScanAgent extends Command
 {
+    use ReadsStringCommandInput;
+
     protected $signature = 'contacts:wa-web:agent
         {action : pulse|recover|claim|current|continue|progress|finish}
         {--session= : Conta 1 ou 2}
@@ -23,8 +26,8 @@ final class WhatsappWebScanAgent extends Command
 
     public function handle(): int
     {
-        $session = (string) $this->option('session');
-        $action = (string) $this->argument('action');
+        $session = $this->stringOption('session');
+        $action = $this->stringArgument('action');
         if (! in_array($session, ['1', '2'], true)
             || ! in_array($action, ['pulse', 'recover', 'claim', 'current', 'continue', 'progress', 'finish'], true)) {
             $this->error('Parâmetros inválidos.');
@@ -32,7 +35,7 @@ final class WhatsappWebScanAgent extends Command
             return self::FAILURE;
         }
         $session = (int) $session;
-        $batchId = (string) ($this->option('batch') ?? '');
+        $batchId = $this->stringOption('batch');
         if (in_array($action, ['continue', 'progress', 'finish'], true)
             && (! ctype_digit($batchId) || (int) $batchId < 1)) {
             $this->error('--batch é obrigatório para a operação.');
@@ -42,11 +45,11 @@ final class WhatsappWebScanAgent extends Command
         $batchId = (int) $batchId;
         $now = now('UTC');
         if ($action === 'pulse') {
-            $state = (string) $this->option('state');
+            $state = $this->stringOption('state');
             if (! in_array($state, ['connected', 'connecting', 'disconnected', 'error'], true)) {
                 return self::FAILURE;
             }
-            $account = (string) ($this->option('account') ?? '');
+            $account = $this->stringOption('account');
             if ($account !== '' && ! preg_match('/^[0-9]{10,15}$/D', $account)) {
                 return self::FAILURE;
             }
@@ -57,7 +60,7 @@ final class WhatsappWebScanAgent extends Command
                     ? DB::raw("CASE WHEN connection_state = 'connected' AND last_connected_at IS NOT NULL THEN last_connected_at ELSE CURRENT_TIMESTAMP END")
                     : DB::raw('last_connected_at'),
                 'last_error' => $state === 'error'
-                    ? mb_substr((string) ($this->option('error') ?: 'Falha na conexão'), 0, 200)
+                    ? mb_substr($this->stringOption('error') !== '' ? $this->stringOption('error') : 'Falha na conexão', 0, 200)
                     : null,
                 'updated_at' => $now,
             ]);
@@ -114,7 +117,7 @@ final class WhatsappWebScanAgent extends Command
             return self::SUCCESS;
         }
         if ($action === 'current') {
-            $rawPhone = (string) ($this->option('phone') ?? '');
+            $rawPhone = $this->stringOption('phone');
             if (! ctype_digit($rawPhone)) {
                 return self::FAILURE;
             }
@@ -143,7 +146,7 @@ final class WhatsappWebScanAgent extends Command
             return self::SUCCESS;
         }
         if ($action === 'progress') {
-            $result = (string) $this->option('result');
+            $result = $this->stringOption('result');
             if (! in_array($result, ['found', 'not_found', 'inconclusive', 'error'], true)) {
                 return self::FAILURE;
             }
@@ -171,7 +174,7 @@ final class WhatsappWebScanAgent extends Command
             if ($batch === null || $batch->status !== 'running') {
                 return;
             }
-            $error = mb_substr(trim((string) ($this->option('error') ?? '')), 0, 240);
+            $error = mb_substr(trim($this->stringOption('error')), 0, 240);
             $status = $batch->cancel_requested_at !== null ? 'cancelled' : ($error !== '' ? 'failed' : 'completed');
             DB::table('whatsapp_web_scan_batches')->where('id', $batchId)->update([
                 'status' => $status, 'finished_at' => $now,

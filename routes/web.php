@@ -3,6 +3,7 @@
 use App\Http\Controllers\Access\AccessAdminController;
 use App\Http\Controllers\Access\AccessInvitationController;
 use App\Http\Controllers\Access\AccessRequestController;
+use App\Http\Controllers\Access\AccessUserV3038Controller;
 use App\Http\Controllers\CampaignContactsSelectionController;
 use App\Http\Controllers\CampaignContactsTransferController;
 use App\Http\Controllers\CampaignFollowupCalendarController;
@@ -142,6 +143,8 @@ Route::middleware(['guest', 'throttle:8,1'])->group(function (): void {
 Route::middleware(['auth', 'verified', 'commercial.manager'])->group(function (): void {
     Route::get('/acessos/solicitacoes', [AccessAdminController::class, 'index'])
         ->name('access.requests.index');
+    Route::post('/acessos/usuarios/{user}/remover', AccessUserV3038Controller::class)
+        ->whereNumber('user')->middleware('throttle:5,1,ec-access-user-remove:')->name('access.users.remove-v3038');
 });
 
 // As acoes de escrita continuam limitadas a 20 tentativas por minuto.
@@ -237,13 +240,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('companies.show');
 });
 
-/* EC_CAMPAIGN_RELEASE_V8: apenas gestores */
+/* EC_CAMPAIGN_RELEASE_V8: leitura para gestores e vendedores; escrita exige gestor */
 Route::middleware(['auth', 'verified', 'commercial.workspace'])->group(function () {
     Route::get('/campanhas/homologacao', [CampaignProductionReadinessController::class, 'index'])->name('campaigns.production.index');
     Route::post('/campanhas/homologacao', [CampaignProductionReadinessController::class, 'save'])->name('campaigns.production.save');
 });
 
-/* EC_CAMPAIGN_INTELLIGENCE_V9 — apenas gestores */
+/* EC_CAMPAIGN_INTELLIGENCE_V9: leitura para gestores e vendedores; escrita exige gestor */
 Route::middleware(['auth', 'verified', 'commercial.workspace'])->group(function () {
     Route::get('/campanhas/inteligencia', [CampaignIntelligenceController::class, 'index'])->name('campaigns.intelligence.index');
     Route::post('/campanhas/inteligencia/segmentos', [CampaignIntelligenceController::class, 'saveSegment'])->name('campaigns.intelligence.segments.save');
@@ -354,9 +357,8 @@ Route::middleware(['auth', 'verified', 'commercial.workspace'])->group(function 
 // EC_TEAM_AGENDA_V3035 — conexões delegadas e compartilhamento somente pelo titular.
 Route::middleware(['auth', 'verified', 'commercial.manager'])->prefix('agenda')->name('agenda.')->group(function (): void {
     Route::get('/', [TeamAgendaV3035Controller::class, 'index'])->name('index');
-    Route::post('/conectar/{provider}', [TeamAgendaV3035Controller::class, 'connect'])->whereIn('provider', ['google', 'microsoft'])->middleware('throttle:10,1')->name('connect');
-    Route::get('/conectar/{provider}/retorno', [TeamAgendaV3035Controller::class, 'callback'])->whereIn('provider', ['google', 'microsoft'])->middleware('throttle:20,1')->name('callback');
-    Route::post('/calendarios/{calendar}/compartilhar', [TeamAgendaV3035Controller::class, 'sharing'])->whereNumber('calendar')->middleware('throttle:30,1')->name('sharing');
-    Route::post('/contas/{account}/sincronizar', [TeamAgendaV3035Controller::class, 'sync'])->whereNumber('account')->middleware('throttle:5,1')->name('sync');
-    Route::post('/contas/{account}/desconectar', [TeamAgendaV3035Controller::class, 'disconnect'])->whereNumber('account')->middleware('throttle:10,1')->name('disconnect');
+    Route::post('/conectar-ics', [TeamAgendaV3035Controller::class, 'connectIcs'])->middleware('throttle:10,1,ec-agenda-connect:')->name('connect-ics-v3036');
+    Route::post('/calendarios/{calendar}/compartilhar', [TeamAgendaV3035Controller::class, 'sharing'])->whereNumber('calendar')->middleware('throttle:30,1,ec-agenda-sharing:')->name('sharing');
+    Route::post('/contas/{account}/sincronizar', [TeamAgendaV3035Controller::class, 'sync'])->whereNumber('account')->middleware('throttle:5,1,ec-agenda-sync:')->name('sync');
+    Route::post('/contas/{account}/desconectar', [TeamAgendaV3035Controller::class, 'disconnect'])->whereNumber('account')->middleware('throttle:10,1,ec-agenda-disconnect:')->name('disconnect');
 });

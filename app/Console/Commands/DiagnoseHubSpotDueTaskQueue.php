@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\ReadsStringCommandInput;
 use App\Models\User;
 use App\Services\LeadDueTaskQueueService;
 use Carbon\CarbonImmutable;
@@ -11,6 +12,8 @@ use Illuminate\Console\Command;
 /** Diagnóstico somente de leitura: contagem local com a MESMA regra da tela Leads. */
 final class DiagnoseHubSpotDueTaskQueue extends Command
 {
+    use ReadsStringCommandInput;
+
     protected $signature = 'prospector:check-due-tasks-v54
         {user : E-mail ou ID local do usuário}
         {--sample=12 : Quantidade máxima de exemplos}';
@@ -19,7 +22,7 @@ final class DiagnoseHubSpotDueTaskQueue extends Command
 
     public function handle(LeadDueTaskQueueService $service): int
     {
-        $term = trim((string) $this->argument('user'));
+        $term = trim($this->stringArgument('user'));
         $user = ctype_digit($term)
             ? User::query()->find((int) $term)
             : User::query()->where('email', $term)->first();

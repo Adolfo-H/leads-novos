@@ -54,6 +54,7 @@ def download(token, fid, allowed_url, opener=None):
                         raise DownloadError('Resposta não é arquivo binário')
                     return content
             except urllib.error.HTTPError as exc:
+                exc.close()
                 if exc.code in (301, 302, 303, 307, 308) and exc.headers.get('Location'):
                     redirect = urljoin(url, exc.headers['Location'])
                     break

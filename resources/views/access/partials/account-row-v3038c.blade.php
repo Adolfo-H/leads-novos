@@ -1,0 +1,8 @@
+<tr data-access-account-v3038c="{{ $rowUser3038c->id }}">
+    <td class="ec-access-v60__select-cell"><input type="checkbox" class="ec-access-v60__row-select" data-email="{{ $rowUser3038c->email }}" aria-label="Selecionar conta de {{ $rowUser3038c->name }}"></td>
+    <td><div class="ec-access-v60__person"><span class="ec-access-v60__avatar" aria-hidden="true">{{ $rowUser3038c->initials() }}</span><div class="ec-access-v60__person-text"><strong>{{ $rowUser3038c->name }}</strong><span class="ec-access-v60__email">{{ $rowUser3038c->email }}</span></div></div></td>
+    <td><div class="ec-access-v60__company"><strong>Conta interna</strong><span>#{{ $rowUser3038c->id }} · {{ $rowUser3038c->isAccessRemoved() ? 'Histórico preservado' : 'Perfil único' }}</span></div></td>
+    <td><span class="ec-access-v60__status ec-access-v60__status--{{ $rowUser3038c->isAccessRemoved() ? 'rejected' : ($rowUser3038c->hasVerifiedEmail() ? 'activated' : 'pending') }}"><span class="ec-access-v60__status-dot" aria-hidden="true"></span>{{ $rowUser3038c->isAccessRemoved() ? 'Acesso removido' : ($rowUser3038c->hasVerifiedEmail() ? 'Acesso ativo' : 'Verificação pendente') }}</span></td>
+    <td><div class="ec-access-v60__received"><strong>{{ $rowUser3038c->created_at?->timezone('America/Sao_Paulo')->format('d/m/Y H:i') ?? '—' }}</strong></div></td>
+    <td class="ec-access-v60__actions-cell"><details class="ec-access-v60__action-menu"><summary aria-label="Ações para {{ $rowUser3038c->name }}" title="Ações">•••</summary><div class="ec-access-v60__action-popover">@include('access.partials.user-action-v3038c')</div></details></td>
+</tr>

@@ -3,7 +3,6 @@
 namespace App\Services\Campaigns;
 
 use App\Models\EmailCampaign;
-use App\Models\EmailCampaignRecipient;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -94,26 +93,13 @@ final class CampaignQueueSimulator
             }
         }
 
-        $statuses = EmailCampaignRecipient::query()
-            ->select('status')->selectRaw('COUNT(*) AS total')
+        $metrics = app(CampaignQueueMetrics::class)->snapshot();
+        $campaignStatuses = EmailCampaign::query()->select('status')->selectRaw('COUNT(*) AS total')
             ->groupBy('status')->pluck('total', 'status')->all();
-        $count = static fn (string $status): int => (int) ($statuses[$status] ?? 0);
-
-        // Timestamps da base PostgreSQL estão em UTC.
-        $cutoff = CarbonImmutable::now('UTC')->subMinutes(30)->format('Y-m-d H:i:s');
-
-        $staleReserved = EmailCampaignRecipient::query()->where('status', 'reserved')
-            ->where(static function ($q) use ($cutoff): void {
-                $q->whereNull('reserved_at')->orWhere('reserved_at', '<', $cutoff);
-            })->count();
-        $staleSending = EmailCampaignRecipient::query()->where('status', 'sending')
-            ->where(static function ($q) use ($cutoff): void {
-                $q->whereNull('attempted_at')->orWhere('attempted_at', '<', $cutoff);
-            })->count();
 
         return [
             'requested' => $requested,
-            'safe_mode' => ! (bool) config('campaign_mail.live_enabled', false),
+            'safe_mode' => ! (config('campaign_mail.enabled', false) && config('campaign_mail.live_enabled', false)),
             'hourly_limit' => $hour,
             'daily_limit' => $day,
             'per_tick_limit' => $tick,
@@ -126,23 +112,23 @@ final class CampaignQueueSimulator
             'completion_minutes' => $completionMinutes,
             'forecast_starts_at' => $start->format('d/m/Y H:i'),
             'actual' => [
-                'pending' => $count('pending'),
-                'reserved' => $count('reserved'),
-                'sending' => $count('sending'),
-                'sent' => $count('sent'),
-                'uncertain' => $count('uncertain'),
-                'suppressed' => $count('suppressed'),
-                'replied' => $count('replied'),
-                'canceled' => $count('canceled'),
-                'attempted' => EmailCampaignRecipient::query()->whereNotNull('attempted_at')->count(),
+                'pending' => $metrics['pending'],
+                'reserved' => $metrics['reserved'],
+                'sending' => $metrics['sending'],
+                'sent' => $metrics['sent'],
+                'uncertain' => $metrics['uncertain'],
+                'suppressed' => $metrics['suppressed'],
+                'replied' => $metrics['replied'],
+                'canceled' => $metrics['canceled'],
+                'attempted' => $metrics['attempted'],
                 'replies' => DB::table('email_campaign_replies')->count(),
                 'bounces' => DB::table('email_campaign_bounces')->count(),
                 'global_suppressions' => DB::table('email_campaign_suppressions')->count(),
-                'stale_reserved' => $staleReserved,
-                'stale_sending' => $staleSending,
-                'drafts' => EmailCampaign::query()->where('status', 'draft')->count(),
-                'running' => EmailCampaign::query()->where('status', 'running')->count(),
-                'paused' => EmailCampaign::query()->where('status', 'paused')->count(),
+                'stale_reserved' => $metrics['stale_reserved'],
+                'stale_sending' => $metrics['stale_sending'],
+                'drafts' => (int) ($campaignStatuses['draft'] ?? 0),
+                'running' => (int) ($campaignStatuses['running'] ?? 0),
+                'paused' => (int) ($campaignStatuses['paused'] ?? 0),
             ],
         ];
     }

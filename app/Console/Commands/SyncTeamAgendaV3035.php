@@ -21,7 +21,7 @@ final class SyncTeamAgendaV3035 extends Command
             return self::SUCCESS;
         }
         $failures = 0;
-        $accounts = DB::table('ec_agenda_accounts as a')->join('users as u', 'u.id', '=', 'a.user_id')->where('u.commercial_role', 'manager')->whereNotNull('u.email_verified_at')
+        $accounts = DB::table('ec_agenda_accounts as a')->join('users as u', 'u.id', '=', 'a.user_id')->where('u.commercial_role', 'manager')->whereNotNull('u.email_verified_at')->where('a.provider', 'ics')
             ->whereExists(function ($q): void {
                 $q->selectRaw('1')->from('ec_agenda_calendars as c')->whereColumn('c.account_id', 'a.id')->where('c.sharing', '!=', 'off');
             })->orderBy('a.id')->get(['a.id', 'a.user_id']);

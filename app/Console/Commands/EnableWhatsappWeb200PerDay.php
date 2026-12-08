@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\ReadsStringCommandInput;
 use App\Models\User;
 use App\Services\Contacts\WhatsappWebDailyCoordinator;
 use Illuminate\Console\Command;
@@ -10,6 +11,8 @@ use Illuminate\Support\Facades\DB;
 /** Opt-in administrativo no PostgreSQL. Não conecta WhatsApp nem envia mensagens. */
 final class EnableWhatsappWeb200PerDay extends Command
 {
+    use ReadsStringCommandInput;
+
     protected $signature = 'contacts:wa-web:activate-200
         {--manager-email= : E-mail do gestor responsável, se houver mais de um}
         {--apply : Confirma a ativação, não apenas a prévia}
@@ -39,7 +42,7 @@ final class EnableWhatsappWeb200PerDay extends Command
 
             return self::SUCCESS;
         }
-        $email = trim((string) $this->option('manager-email'));
+        $email = trim($this->stringOption('manager-email'));
         $actor = null;
         if ($email !== '') {
             $actor = User::query()->where('email', $email)->first();

@@ -60,6 +60,27 @@ it('processes a pasted cnpj list', function () {
     )->toBe(2);
 });
 
+it('shows the configured row limit as an input error', function () {
+    config([
+        'prospector.imports.max_rows' => 1,
+    ]);
+
+    $user = User::factory()->create([
+        'email_verified_at' => now(),
+    ]);
+
+    Livewire::actingAs($user)
+        ->test('pages::imports.index')
+        ->set('input', "invalid-1\ninvalid-2")
+        ->call('process')
+        ->assertHasErrors(['input'])
+        ->assertSee(
+            'O lote excede o limite de 1 registros por importação.'
+        );
+
+    expect(ImportBatch::query()->count())->toBe(0);
+});
+
 it('does not allow guests to access imports', function () {
     $this
         ->get(route('imports.index'))
@@ -97,7 +118,11 @@ it('queues ready cnpjs from the imports page', function () {
             ->call('process')
             ->assertHasNoErrors()
             ->call('queueCurrentBatch')
-            ->assertHasNoErrors();
+            ->assertHasNoErrors()
+            ->assertSee(
+                'wire:poll.5s="refreshCurrentBatch"',
+                escape: false
+            );
 
     expect(
         ImportItem::query()
@@ -403,6 +428,9 @@ it('shows whether imported companies are eligible for export research', function
         ],
     ]);
 
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+
     Livewire::actingAs(
         $user
     )
@@ -422,4 +450,32 @@ it('shows whether imported companies are eligible for export research', function
         ->assertSee(
             'Empresa não possui ICP suficiente para pesquisa automática.'
         );
+
+    $establishmentQueries = collect(DB::getQueryLog())
+        ->filter(
+            static function (array $query): bool {
+                $sql = mb_strtolower(ltrim($query['query']));
+
+                return str_starts_with($sql, 'select')
+                    && str_contains($sql, 'establishments');
+            }
+        )
+        ->count();
+
+    $historyCountQueries = collect(DB::getQueryLog())
+        ->filter(
+            static function (array $query): bool {
+                $sql = mb_strtolower(ltrim($query['query']));
+
+                return str_starts_with($sql, 'select')
+                    && str_contains($sql, 'count(*)')
+                    && str_contains($sql, 'import_batches');
+            }
+        )
+        ->count();
+
+    DB::disableQueryLog();
+
+    expect($establishmentQueries)->toBe(0);
+    expect($historyCountQueries)->toBe(0);
 });

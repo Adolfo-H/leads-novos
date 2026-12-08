@@ -4,8 +4,11 @@ use App\Models\Company;
 use App\Models\HubSpotCompany;
 use App\Models\HubSpotTask;
 use App\Models\User;
+use App\Services\LeadDueTaskQueueService;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
@@ -113,4 +116,33 @@ it('still reports zero for companies without matching open tasks', function (): 
             'overdue' => 0,
             'today' => 0,
         ]);
+});
+
+it('aggregates overdue and due-today task counters in one query', function (): void {
+    Carbon::setTestNow('2026-10-08 11:00:00');
+    try {
+        $manager = User::factory()->create([
+            'name' => 'Gestor Contadores 243',
+            'email_verified_at' => now(),
+        ]);
+        $manager->forceFill(['commercial_role' => User::ROLE_MANAGER])->save();
+        v242CompanyWithTasks('99424301', [
+            ['owner' => $manager->name, 'due' => now()->subHour()],
+            ['owner' => $manager->name, 'due' => now()->addHour()],
+        ]);
+        $taskCountQueries = 0;
+
+        DB::listen(static function (QueryExecuted $query) use (&$taskCountQueries): void {
+            $sql = strtolower($query->sql);
+            if (str_contains($sql, 'from "hubspot_tasks"')) {
+                $taskCountQueries++;
+            }
+        });
+
+        expect(app(LeadDueTaskQueueService::class)->counts($manager))
+            ->toBe(['total' => 2, 'overdue' => 1, 'today' => 1])
+            ->and($taskCountQueries)->toBe(1);
+    } finally {
+        Carbon::setTestNow();
+    }
 });

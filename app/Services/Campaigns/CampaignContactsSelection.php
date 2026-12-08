@@ -17,7 +17,7 @@ final class CampaignContactsSelection
      */
     public function validateExact(array $keys, array $expectedEmails): array
     {
-        $limit = CampaignRecipientCapacityV3040::limit();
+        $limit = CampaignRecipientCapacity::limit();
         if ($keys === [] || count($keys) > $limit) {
             throw ValidationException::withMessages([
                 'recipients' => 'A seleção está vazia, duplicada ou acima do limite. Selecione os contatos novamente.',

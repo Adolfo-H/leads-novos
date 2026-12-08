@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\ReadsStringCommandInput;
 use App\Models\Company;
 use App\Models\ImportItem;
 use App\Services\CnpjImportService;
@@ -11,6 +12,8 @@ use Illuminate\Console\Command;
 
 class RunProspecting extends Command
 {
+    use ReadsStringCommandInput;
+
     protected $signature =
         'prospecting:run
         {--limit=100 : Quantidade de candidatos}
@@ -50,9 +53,7 @@ class RunProspecting extends Command
 
         $minCapitalOption =
             trim(
-                (string) $this->option(
-                    'min-capital'
-                )
+                $this->stringOption('min-capital')
             );
 
         $minCapital =

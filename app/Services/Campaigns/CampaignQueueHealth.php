@@ -2,9 +2,6 @@
 
 namespace App\Services\Campaigns;
 
-use App\Models\EmailCampaignRecipient;
-use Carbon\CarbonImmutable;
-
 /**
  * Monitor somente de leitura da fila comercial.
  *
@@ -32,43 +29,22 @@ final class CampaignQueueHealth
      */
     public function snapshot(): array
     {
-        $reserveMinutes = max(10, min(1440, (int) config('campaign_mail.reserved_stale_minutes', 30)));
-        $sendingMinutes = max(10, min(1440, (int) config('campaign_mail.sending_stale_minutes', 30)));
-
-        // O Postgres do Prospector trabalha com timestamps em UTC.
-        // Compare instantes UTC, sem reinterpretar Sao Paulo como UTC.
-        $reservedBefore = CarbonImmutable::now('UTC')
-            ->subMinutes($reserveMinutes)
-            ->format('Y-m-d H:i:s');
-        $sendingBefore = CarbonImmutable::now('UTC')
-            ->subMinutes($sendingMinutes)
-            ->format('Y-m-d H:i:s');
+        $metrics = app(CampaignQueueMetrics::class)->snapshot();
 
         return [
-            'safe_mode' => ! (bool) config('campaign_mail.live_enabled', false),
+            'safe_mode' => ! (config('campaign_mail.enabled', false) && config('campaign_mail.live_enabled', false)),
             'queue' => (string) config('campaign_mail.queue', 'campaigns'),
-            'reservation_timeout_minutes' => $reserveMinutes,
-            'sending_timeout_minutes' => $sendingMinutes,
-            'pending' => $this->countStatus('pending'),
-            'reserved' => $this->countStatus('reserved'),
-            'sending' => $this->countStatus('sending'),
-            'sent' => $this->countStatus('sent'),
-            'uncertain' => $this->countStatus('uncertain'),
-            'suppressed' => $this->countStatus('suppressed'),
-            'canceled' => $this->countStatus('canceled'),
-            'stale_reserved' => EmailCampaignRecipient::query()
-                ->where('status', 'reserved')
-                ->whereRaw('(reserved_at IS NULL OR reserved_at < ?)', [$reservedBefore])
-                ->count(),
-            'stale_sending' => EmailCampaignRecipient::query()
-                ->where('status', 'sending')
-                ->whereRaw('(attempted_at IS NULL OR attempted_at < ?)', [$sendingBefore])
-                ->count(),
+            'reservation_timeout_minutes' => $metrics['reservation_timeout_minutes'],
+            'sending_timeout_minutes' => $metrics['sending_timeout_minutes'],
+            'pending' => $metrics['pending'],
+            'reserved' => $metrics['reserved'],
+            'sending' => $metrics['sending'],
+            'sent' => $metrics['sent'],
+            'uncertain' => $metrics['uncertain'],
+            'suppressed' => $metrics['suppressed'],
+            'canceled' => $metrics['canceled'],
+            'stale_reserved' => $metrics['stale_reserved'],
+            'stale_sending' => $metrics['stale_sending'],
         ];
-    }
-
-    private function countStatus(string $status): int
-    {
-        return EmailCampaignRecipient::query()->where('status', $status)->count();
     }
 }

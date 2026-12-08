@@ -19,6 +19,19 @@
         'rejected' => ['Recusadas', 'x'],
         'activated' => ['Ativadas', 'user'],
     ];
+    // EC_ACCESS_SINGLE_TABLE_V3038C — one table; request history and account filters.
+    $accountMode3038c = isset($accessUsers3038) && in_array(request()->query('contas'), ['ativas', 'removidas'], true) ? request()->query('contas') : null;
+    $accountGroups3038c = ($accessUsers3038 ?? collect())->groupBy(fn($member) => mb_strtolower(trim($member->email)));
+    $activeAccounts3038c = ($accessUsers3038 ?? collect())->filter(fn($member) => !$member->isAccessRemoved());
+    $removedAccounts3038c = ($accessUsers3038 ?? collect())->filter(fn($member) => $member->isAccessRemoved());
+    if ($accountMode3038c !== null) {
+        $accountRows3038c = ($accountMode3038c === 'removidas' ? $removedAccounts3038c : $activeAccounts3038c)
+            ->filter(fn($member) => $accessSearch === '' || mb_stripos($member->name, $accessSearch) !== false || mb_stripos($member->email, $accessSearch) !== false)
+            ->sortBy('id', SORT_REGULAR, $accessSort === 'newest')->values();
+        $accountPage3038c = \Illuminate\Pagination\LengthAwarePaginator::resolveCurrentPage();
+        $accessItems = new \Illuminate\Pagination\LengthAwarePaginator($accountRows3038c->forPage($accountPage3038c, 10)->values(), $accountRows3038c->count(), 10, $accountPage3038c, ['path' => request()->url()]);
+        $accessItems->withQueryString();
+    }
 @endphp
 
 {{-- A09: uma folha de estilos para o painel, com claro/escuro do Flux. --}}
@@ -58,9 +71,9 @@
             <div class="ec-access-v60__tabs" role="navigation" aria-label="Filtrar solicitações por situação">
                 @foreach($accessTabs as $tabKey => $tab)
                     <a
-                        href="{{ request()->fullUrlWithQuery(['status' => $tabKey === 'all' ? null : $tabKey, 'page' => null]) }}"
-                        class="ec-access-v60__tab {{ $accessFilter === $tabKey ? 'is-selected' : '' }}"
-                        @if($accessFilter === $tabKey) aria-current="page" @endif
+                        href="{{ request()->fullUrlWithQuery(['status' => $tabKey === 'all' ? null : $tabKey, 'contas' => null, 'page' => null]) }}"
+                        class="ec-access-v60__tab {{ $accountMode3038c === null && $accessFilter === $tabKey ? 'is-selected' : '' }}"
+                        @if($accountMode3038c === null && $accessFilter === $tabKey) aria-current="page" @endif
                     >
                         @switch($tab[1])
                             @case('layers')
@@ -82,10 +95,18 @@
                         <span class="ec-access-v60__tab-count">{{ $accessCounts[$tabKey] ?? 0 }}</span>
                     </a>
                 @endforeach
+                @if(isset($accessUsers3038))
+                    @foreach(['ativas' => ['Usuários', $activeAccounts3038c->count()], 'removidas' => ['Removidos', $removedAccounts3038c->count()]] as $accountTab3038c => $accountLabel3038c)
+                        <a href="{{ request()->fullUrlWithQuery(['contas' => $accountTab3038c, 'status' => null, 'page' => null]) }}" class="ec-access-v60__tab {{ $accountMode3038c === $accountTab3038c ? 'is-selected' : '' }}" @if($accountMode3038c === $accountTab3038c) aria-current="page" @endif>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg>
+                            <span>{{ $accountLabel3038c[0] }}</span><span class="ec-access-v60__tab-count">{{ $accountLabel3038c[1] }}</span>
+                        </a>
+                    @endforeach
+                @endif
             </div>
 
             <form method="GET" action="{{ url()->current() }}" class="ec-access-v60__search" role="search">
-                @if($accessFilter !== 'all')<input type="hidden" name="status" value="{{ $accessFilter }}">@endif
+                @if($accountMode3038c !== null)<input type="hidden" name="contas" value="{{ $accountMode3038c }}">@elseif($accessFilter !== 'all')<input type="hidden" name="status" value="{{ $accessFilter }}">@endif
                 @if($accessSort !== 'newest')<input type="hidden" name="sort" value="{{ $accessSort }}">@endif
                 <label for="ec-access-search" class="sr-only">Buscar solicitações por nome, e-mail ou empresa</label>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
@@ -107,13 +128,20 @@
                             <th scope="col">Situação</th>
                             <th scope="col">
                                 <a class="ec-access-v60__sort-link" href="{{ request()->fullUrlWithQuery(['sort' => $accessSort === 'newest' ? 'oldest' : 'newest', 'page' => null]) }}">
-                                    Recebida em <span aria-hidden="true">{{ $accessSort === 'newest' ? '↓' : '↑' }}</span>
+                                    {{ $accountMode3038c !== null ? 'Cadastrada em' : 'Recebida em' }} <span aria-hidden="true">{{ $accessSort === 'newest' ? '↓' : '↑' }}</span>
                                 </a>
                             </th>
                             <th scope="col" class="ec-access-v60__actions-heading">Ações</th>
                         </tr>
                     </thead>
                     <tbody>
+                        @if($accountMode3038c !== null)
+                            @forelse($accessItems as $rowUser3038c)
+                                @include('access.partials.account-row-v3038c')
+                            @empty
+                                <tr class="ec-access-v60__empty-row"><td colspan="6"><div class="ec-access-v60__empty"><strong>Nenhuma conta encontrada</strong><p>Não há usuários neste filtro.</p><a href="{{ route('access.requests.index', ['contas' => $accountMode3038c]) }}">Limpar busca</a></div></td></tr>
+                            @endforelse
+                        @else
                         @forelse($accessItems as $accessRequest)
                             @php
                                 $rowStatus = \App\Support\Access\AccessRequestPageData::status($accessRequest);
@@ -125,6 +153,8 @@
                                 $rowRevoke = $rowActions['revoke'] ?? null;
                                 $rowName = \App\Support\Access\AccessRequestPageData::field($accessRequest, ['name', 'full_name'], 'Sem nome');
                                 $rowEmail = \App\Support\Access\AccessRequestPageData::field($accessRequest, ['email'], '—');
+                                $rowCandidates3038c = $accountGroups3038c->get(mb_strtolower(trim($rowEmail)), collect());
+                                $rowUser3038c = $rowStatus === 'activated' && $rowCandidates3038c->count() === 1 ? $rowCandidates3038c->first() : null;
                             @endphp
                             <tr>
                                 <td class="ec-access-v60__select-cell">
@@ -152,10 +182,16 @@
                                     </div>
                                 </td>
                                 <td>
+                                    @if($rowUser3038c && $rowUser3038c->isAccessRemoved())
+                                        <span class="ec-access-v60__status ec-access-v60__status--rejected"><span class="ec-access-v60__status-dot" aria-hidden="true"></span>Acesso removido</span>
+                                        <div class="ec-access-v60__received"><span>Convite ativado anteriormente</span></div>
+                                    @else
                                     <span class="ec-access-v60__status ec-access-v60__status--{{ in_array($rowStatus, ['pending','approved','rejected','activated'], true) ? $rowStatus : 'unknown' }}">
                                         <span class="ec-access-v60__status-dot" aria-hidden="true"></span>
                                         {{ \App\Support\Access\AccessRequestPageData::label($accessRequest) }}
                                     </span>
+                                        @if($rowUser3038c && !$rowUser3038c->hasVerifiedEmail())<div class="ec-access-v60__received"><span>Verificação pendente</span></div>@endif
+                                    @endif
                                 </td>
                                 <td>
                                     <div class="ec-access-v60__received">
@@ -202,7 +238,8 @@
                                                     <button type="submit" class="ec-access-v60__action-reject">Revogar convite</button>
                                                 </form>
                                             @endif
-                                            @unless($rowApprove || $rowReject || $rowResendInvite || $rowResendNotice || $rowRevoke)
+                                            @include('access.partials.user-action-v3038c')
+                                            @unless($rowApprove || $rowReject || $rowResendInvite || $rowResendNotice || $rowRevoke || $rowUser3038c)
                                                 <span class="ec-access-v60__no-actions">Nenhuma ação pendente</span>
                                             @endunless
                                         </div>
@@ -223,13 +260,14 @@
                                 </td>
                             </tr>
                         @endforelse
+                        @endif
                     </tbody>
                 </table>
             </div>
 
             <div class="ec-access-v60__table-footer">
                 <div>
-                    <span>Mostrando {{ $accessItems->count() ? $accessItems->firstItem() : 0 }}–{{ $accessItems->lastItem() ?? 0 }} de {{ $accessItems->total() }} {{ $accessItems->total() === 1 ? 'solicitação' : 'solicitações' }}</span>
+                    <span>Mostrando {{ $accessItems->count() ? $accessItems->firstItem() : 0 }}–{{ $accessItems->lastItem() ?? 0 }} de {{ $accessItems->total() }} {{ $accountMode3038c !== null ? ($accessItems->total() === 1 ? 'usuário' : 'usuários') : ($accessItems->total() === 1 ? 'solicitação' : 'solicitações') }}</span>
                     <button type="button" id="ec-access-copy" class="ec-access-v60__copy" hidden>Copiar e-mails selecionados (<span id="ec-access-selected-count">0</span>)</button>
                 </div>
                 @if($accessItems->lastPage() > 1)
@@ -254,10 +292,14 @@
 
         <aside class="ec-access-v60__notice">
             <span class="ec-access-v60__notice-icon" aria-hidden="true">i</span>
-            <p>Convites aprovados são de uso único, expiram automaticamente e ativam o perfil interno único de gestor. Envio aceito pelo mailer não garante entrega ao destinatário.</p>
+            <p>Convites aprovados são de uso único, expiram automaticamente e ativam o perfil interno único de gestor. As abas de solicitações preservam o histórico dos convites; Usuários e Removidos mostram a situação atual das contas. Envio aceito pelo mailer não garante entrega ao destinatário.</p>
         </aside>
     </div>
 </div>
+
+@isset($accessUsers3038)
+    @include('access.partials.user-remove-dialog-v3038c')
+@endisset
 
 <dialog class="ec-access-v62-modal" id="ec-access-v62-modal" aria-labelledby="ec-access-v62-title" aria-describedby="ec-access-v62-description">
     <div class="ec-access-v62-modal__content">

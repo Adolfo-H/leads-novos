@@ -7,6 +7,9 @@
 @php
     $batch = $this->currentBatch;
     $recentBatches = $this->recentBatches;
+    $historyPageSize = max(3, min(100, $this->historyLimit));
+    $hasMoreHistory = $historyPageSize < 100 && $recentBatches->count() > $historyPageSize;
+    $recentBatches = $recentBatches->take($historyPageSize);
     $items = $this->currentItems;
     $counts = $this->currentStatusCounts;
     $ready = (int) ($counts['ready'] ?? 0);
@@ -29,7 +32,6 @@
         $batch !== null && (int) $batch->total_rows > 0 => 'Validação concluída',
         default => 'Lote sem itens',
     };
-    $hasMoreHistory = $this->historyLimit < 100 && \App\Models\ImportBatch::query()->count() > $recentBatches->count();
     $intelligence = $batch ? $this->currentIntelligenceCounts : [];
     $failedItems = $items->filter(fn ($item) => (string) $item->status === 'failed')->values();
     $batchCode = $batch ? 'IMP-'.str_pad((string) $batch->id, 3, '0', STR_PAD_LEFT) : '';
@@ -163,7 +165,7 @@
             @endif
 
             <section class="im65-note {{ $failed > 0 ? 'im65-note-warning' : 'im65-note-success' }}"
-                     @if ($busy) wire:poll.2s="refreshCurrentBatch" @endif aria-label="Situação do lote">
+                     @if ($busy) wire:poll.5s="refreshCurrentBatch" @endif aria-label="Situação do lote">
                 <span aria-hidden="true">{{ $failed > 0 ? '!' : '✓' }}</span>
                 <div>
                     <strong>{{ $batchLabel }}</strong>

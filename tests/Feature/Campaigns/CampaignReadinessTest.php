@@ -17,7 +17,7 @@ beforeEach(function (): void {
     Queue::fake();
 });
 
-it('shows readiness only to managers and never sends emails', function (): void {
+it('allows sellers and managers to view readiness and never sends emails', function (): void {
     $manager = tap(User::factory()->create(['email_verified_at' => now()]), function (User $u): void {
         $u->forceFill(['commercial_role' => User::ROLE_MANAGER])->save();
     });
@@ -27,6 +27,19 @@ it('shows readiness only to managers and never sends emails', function (): void 
         $u->forceFill(['commercial_role' => User::ROLE_SELLER])->save();
     });
     $this->actingAs($seller)->get(route('campaigns.production.index'))->assertOk();
+    Mail::assertNothingSent();
+    Queue::assertNothingPushed();
+});
+
+it('does not allow sellers to change readiness limits', function (): void {
+    $seller = tap(User::factory()->create(['email_verified_at' => now()]), function (User $u): void {
+        $u->forceFill(['commercial_role' => User::ROLE_SELLER])->save();
+    });
+
+    $this->actingAs($seller)->post(route('campaigns.production.save'))->assertForbidden();
+
+    expect(DB::table('email_campaign_release_reviews')->count())->toBe(0)
+        ->and(config('campaign_mail.live_enabled'))->toBeFalse();
     Mail::assertNothingSent();
     Queue::assertNothingPushed();
 });

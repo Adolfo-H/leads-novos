@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\ReadsStringCommandInput;
 use App\Models\HubSpotTask;
 use App\Models\User;
 use App\Support\HubSpotHttpClient;
@@ -20,6 +21,8 @@ use Throwable;
  */
 final class ReconcileHubSpotDueTasks extends Command
 {
+    use ReadsStringCommandInput;
+
     protected $signature = 'prospector:reconcile-hubspot-due-tasks
         {user? : E-mail ou ID do usuário no Prospector; omitido no agendador}
         {--apply : Confirmar e aplicar alterações no espelho local}
@@ -47,7 +50,7 @@ final class ReconcileHubSpotDueTasks extends Command
         $limit = max(1, min(200, (int) $this->option('limit')));
         $stale = max(0, min(10080, (int) $this->option('stale-minutes')));
         $maxSamples = max(0, min(30, (int) $this->option('samples')));
-        $term = trim((string) ($this->argument('user') ?? ''));
+        $term = trim($this->stringArgument('user'));
 
         $user = null;
         if ($term !== '') {

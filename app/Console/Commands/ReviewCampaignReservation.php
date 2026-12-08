@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\ReadsStringCommandInput;
 use App\Services\Campaigns\CampaignReservationReview;
 use Illuminate\Console\Command;
 use Illuminate\Validation\ValidationException;
@@ -9,6 +10,8 @@ use Illuminate\Validation\ValidationException;
 /** Requer decisão humana explícita; nunca envia e-mail. */
 final class ReviewCampaignReservation extends Command
 {
+    use ReadsStringCommandInput;
+
     protected $signature = 'campaigns:review-reservation
         {recipient : ID do destinatário}
         {--apply : Libera a reserva para pendente, se nunca foi enviada}
@@ -19,8 +22,8 @@ final class ReviewCampaignReservation extends Command
 
     public function handle(CampaignReservationReview $review): int
     {
-        $argument = $this->argument('recipient');
-        if (preg_match('/^[1-9][0-9]*$/D', (string) $argument) !== 1) {
+        $argument = $this->stringArgument('recipient');
+        if (preg_match('/^[1-9][0-9]*$/D', $argument) !== 1) {
             $this->error('Informe um ID numérico válido.');
 
             return self::FAILURE;
@@ -46,14 +49,14 @@ final class ReviewCampaignReservation extends Command
             return self::SUCCESS;
         }
 
-        if ((string) $this->option('confirm') !== (string) $recipientId) {
+        if ($this->stringOption('confirm') !== (string) $recipientId) {
             $this->error('Operação recusada: use --confirm='.$recipientId);
 
             return self::FAILURE;
         }
 
         try {
-            $changed = $review->release($recipientId, (string) $this->option('reason'));
+            $changed = $review->release($recipientId, $this->stringOption('reason'));
         } catch (ValidationException) {
             $this->error('Informe --reason com 12 a 240 caracteres.');
 

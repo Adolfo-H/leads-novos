@@ -1,0 +1,3 @@
+# Install with the same Python used by reconcile_v30.php: python3 -m pip install -r tools/proposals/requirements.txt
+# Required by attachment_scan_v30.py for PDF fingerprints.
+PyMuPDF==1.28.2

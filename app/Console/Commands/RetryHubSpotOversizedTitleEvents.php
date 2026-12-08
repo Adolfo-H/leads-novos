@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\ReadsStringCommandInput;
 use App\Jobs\ProcessHubSpotWebhookEvent;
 use App\Models\HubSpotWebhookEvent;
 use Illuminate\Console\Command;
@@ -15,6 +16,8 @@ use Throwable;
  */
 final class RetryHubSpotOversizedTitleEvents extends Command
 {
+    use ReadsStringCommandInput;
+
     protected $signature = 'hubspot:webhooks-title-retry
         {--ids= : IDs dos eventos específicos, separados por vírgula}
         {--apply : Enfileira uma única tentativa extra, sem zerar a contagem histórica}';
@@ -25,7 +28,7 @@ final class RetryHubSpotOversizedTitleEvents extends Command
 
     public function handle(): int
     {
-        $raw = trim((string) $this->option('ids'));
+        $raw = trim($this->stringOption('ids'));
         $tokens = array_map('trim', explode(',', $raw));
 
         if (

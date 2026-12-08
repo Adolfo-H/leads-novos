@@ -470,7 +470,7 @@ new class extends Component
 
     private function syncCampaignTransferSelection(): void
     {
-        $limit = \App\Services\Campaigns\CampaignRecipientCapacityV3040::limit();
+        $limit = \App\Services\Campaigns\CampaignRecipientCapacity::limit();
         if (count($this->checkedContactKeys) > $limit) {
             throw ValidationException::withMessages([
                 'recipients' => 'A seleção excede o limite de '.$limit.' contatos por campanha.',
@@ -624,7 +624,7 @@ new class extends Component
 
             return;
         }
-        $limit = \App\Services\Campaigns\CampaignRecipientCapacityV3040::limit();
+        $limit = \App\Services\Campaigns\CampaignRecipientCapacity::limit();
         if (count($keys) > $limit) {
             $this->addError('recipients', 'A seleção excede o limite por campanha.');
 
@@ -1041,7 +1041,7 @@ new class extends Component
                                 </button>
                             </th>
                             <th>Contato</th>
-                            <th>Empresa / cargo</th>
+                            <th>Empresa</th>
                             <th>Cargo</th>
                             <th>Telefone / WhatsApp</th>
                             <th>WhatsApp</th>
@@ -1077,8 +1077,7 @@ new class extends Component
                                         </span>
                                     </button>
                                 </td>
-                                <td><span class="ecc3-company-name" title="{{ $row->company_label }}">{{ $row->company_label }}</span>
-                                    <small class="c66-company-role">{{ $row->job_title ?: 'Cargo não informado' }}</small></td>
+                                <td><span class="ecc3-company-name" title="{{ $row->company_label }}">{{ $row->company_label }}</span></td>
                                 <td><span class="ecc3-clamp" title="{{ $row->job_title }}">{{ $row->job_title ?: 'Não informado' }}</span></td>
                                 <td>
                                     @if ($phoneLink)

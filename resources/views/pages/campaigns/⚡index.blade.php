@@ -574,7 +574,7 @@ new class extends Component
      */
     public function reviewRecipientsPerPage(): int
     {
-        return min(15, \App\Services\Campaigns\CampaignRecipientCapacityV3040::limit());
+        return min(15, \App\Services\Campaigns\CampaignRecipientCapacity::limit());
     }
 
     public function reviewRecipientPageCount(): int
@@ -666,7 +666,7 @@ new class extends Component
             $this->setErrorBag($exception->errors());
         } catch (\InvalidArgumentException $exception) {
             report($exception);
-            $maxSelected = \App\Services\Campaigns\CampaignRecipientCapacityV3040::limit();
+            $maxSelected = \App\Services\Campaigns\CampaignRecipientCapacity::limit();
             $this->addError(
                 'recipients',
                 'Não foi possível validar os destinatários. O limite efetivo por campanha é '
@@ -807,7 +807,7 @@ new class extends Component
         $policy = app(CampaignSendPolicy::class);
         $quote = $policy->quote($total, $hours);
         $effective = $policy->effective();
-        $possible = $quote['possible'] && $total <= \App\Services\Campaigns\CampaignRecipientCapacityV3040::limit();
+        $possible = $quote['possible'] && $total <= \App\Services\Campaigns\CampaignRecipientCapacity::limit();
         $withinPolicy = $possible
             && $total <= $effective['day']
             && $quote['hourly_limit'] <= $effective['hour']
@@ -821,7 +821,7 @@ new class extends Component
             'allowed_hour' => $effective['hour'],
             'allowed_minute' => $effective['tick'],
             'allowed_day' => $effective['day'],
-            'max_recipients' => \App\Services\Campaigns\CampaignRecipientCapacityV3040::limit(),
+            'max_recipients' => \App\Services\Campaigns\CampaignRecipientCapacity::limit(),
             'possible' => $possible,
             'within_policy' => $withinPolicy,
         ];
@@ -874,7 +874,7 @@ new class extends Component
         try {
             $keys = app(CampaignAudience::class)->allMatchingKeys(
                 $this->audienceSearch, $this->audienceOrigin,
-                \App\Services\Campaigns\CampaignRecipientCapacityV3040::limit(),
+                \App\Services\Campaigns\CampaignRecipientCapacity::limit(),
             );
             $eligible = array_values(array_map(
                 static fn (array $row): string => $row['source_key'],
@@ -882,7 +882,7 @@ new class extends Component
                     static fn (array $row): bool => ! $row['suppressed']),
             ));
             $combined = array_values(array_unique(array_merge($this->audienceKeys, $eligible)));
-            if (count($combined) > \App\Services\Campaigns\CampaignRecipientCapacityV3040::limit()) {
+            if (count($combined) > \App\Services\Campaigns\CampaignRecipientCapacity::limit()) {
                 throw new InvalidArgumentException('O total selecionado ultrapassou o limite.');
             }
             $this->audienceKeys = $combined;
@@ -1316,7 +1316,7 @@ session()->flash('campaign_success', 'Rascunho salvo. Nenhum e-mail foi enviado.
                                     @endforeach
                                 </div>
                                 @if (count($audienceKeys) > $ec22OnPage->count())<p class="ec22-secondary">Mais destinatários estão selecionados em outras páginas.</p>@endif
-                                <p class="ec22-limit">Limite por campanha: <strong>{{ \App\Services\Campaigns\CampaignRecipientCapacityV3040::limit() }}</strong></p>
+                                <p class="ec22-limit">Limite por campanha: <strong>{{ \App\Services\Campaigns\CampaignRecipientCapacity::limit() }}</strong></p>
                                 @error('recipients')<div class="ec22-error" role="alert">{{ $message }}</div>@enderror
                                 @error('audienceKeys')<div class="ec22-error" role="alert">{{ $message }}</div>@enderror
                             </aside>
@@ -1350,7 +1350,7 @@ session()->flash('campaign_success', 'Rascunho salvo. Nenhum e-mail foi enviado.
                         <div class="ec22-two-columns ec22-final-layout">
                             <section class="ec22-card ec22-rhythm-card">
                                 <header class="ec22-card-head"><div><h2>Em quanto tempo você quer enviar?</h2><p>Defina o ritmo desta campanha. O motor usará o menor limite entre sua escolha e a capacidade SMTP autorizada.</p></div></header>
-                                <p class="ec22-secondary">{{ count($audienceKeys) }} destinatário(s) selecionado(s). Limite desta campanha: {{ \App\Services\Campaigns\CampaignRecipientCapacityV3040::limit() }}.</p>
+                                <p class="ec22-secondary">{{ count($audienceKeys) }} destinatário(s) selecionado(s). Limite desta campanha: {{ \App\Services\Campaigns\CampaignRecipientCapacity::limit() }}.</p>
                                 <h3 class="ec22-subheading">Duração desejada</h3>
                                 <div class="ec22-duration-grid" role="group" aria-label="Duração desejada">
                                     @foreach ([1, 2, 4, 8, 12, 24] as $h)<button type="button" wire:click="$set('plannedHours', @js((string) $h))" class="{{ (int) $plannedHours === $h ? 'is-active' : '' }}" aria-pressed="{{ (int) $plannedHours === $h ? 'true' : 'false' }}">{{ $h }} {{ $h === 1 ? 'hora' : 'horas' }}</button>@endforeach

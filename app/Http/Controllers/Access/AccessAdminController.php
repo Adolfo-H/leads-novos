@@ -41,6 +41,8 @@ class AccessAdminController extends Controller
         // Uma única fonte prepara filtros, totais e paginação preservando as ações existentes.
         return view('access.admin', [
             'accessPage' => AccessRequestPageData::load(),
+            'accessUsers3038' => User::query()->whereIn('commercial_role', [User::ROLE_MANAGER, User::ROLE_SELLER, User::ROLE_REMOVED])
+                ->orderBy('name')->orderBy('id')->get(['id', 'name', 'email', 'commercial_role', 'email_verified_at', 'created_at']),
         ]);
     }
 

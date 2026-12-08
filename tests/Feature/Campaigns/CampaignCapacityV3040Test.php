@@ -4,7 +4,7 @@ use App\Models\EmailCampaign;
 use App\Models\EmailCampaignSuppression;
 use App\Models\User;
 use App\Services\Campaigns\CampaignManager;
-use App\Services\Campaigns\CampaignRecipientCapacityV3040;
+use App\Services\Campaigns\CampaignRecipientCapacity;
 use App\Services\Campaigns\CampaignSendPolicy;
 use App\Services\Campaigns\CampaignTimingPreview;
 use Illuminate\Http\UploadedFile;
@@ -53,15 +53,15 @@ function capacityV3040State(): array
 it('uses the active daily policy for selection without changing delivery rates', function (): void {
     $user = capacityV3040User();
     $policy = app(CampaignSendPolicy::class);
-    expect(CampaignRecipientCapacityV3040::limit())->toBe(1000);
+    expect(CampaignRecipientCapacity::limit())->toBe(1000);
     $policy->saveLimits($user, 2000, 500, 8, true, true);
-    expect(CampaignRecipientCapacityV3040::limit())->toBe(2000);
+    expect(CampaignRecipientCapacity::limit())->toBe(2000);
     $effective = $policy->effective();
     expect($effective['day'])->toBe(2000)->and($effective['hour'])->toBe(500)->and($effective['tick'])->toBe(8);
     config(['campaign_mail.smtp_approved_per_day' => 1500]);
-    expect(CampaignRecipientCapacityV3040::limit())->toBe(1500);
+    expect(CampaignRecipientCapacity::limit())->toBe(1500);
     $policy->saveLimits($user, 1500, 500, 8, false, false);
-    expect(CampaignRecipientCapacityV3040::limit())->toBe(1000);
+    expect(CampaignRecipientCapacity::limit())->toBe(1000);
 });
 
 it('automatically maps and selects 1010 eligible rows and saves a draft above the old ceiling', function (): void {

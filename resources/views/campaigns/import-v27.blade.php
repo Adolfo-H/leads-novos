@@ -68,7 +68,7 @@
                             <div class="ec-import-notice"><strong>Verificação automática</strong><p>Os contatos impedidos não são adicionados. As correspondências por nome ou domínio de empresa são sinais de exclusão, não vínculos fiscais confirmados.</p>
                                 <div style="display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:8px">
                                     @foreach(array_count_values($blockedReasons) as $reason=>$total)
-                                        <span>{{ \App\Services\Campaigns\CampaignImportChecksV3039::LABELS[$reason] ?? 'Impedido' }}: <strong>{{ number_format($total,0,',','.') }}</strong></span>
+                                        <span>{{ \App\Services\Campaigns\CampaignImportEligibilityService::LABELS[$reason] ?? 'Impedido' }}: <strong>{{ number_format($total,0,',','.') }}</strong></span>
                                     @endforeach
                                 </div>
                             </div>
@@ -96,7 +96,7 @@
                                             <td><input type="checkbox" name="selected[]" value="{{ $contact['index'] }}" aria-label="Selecionar {{ $contact['email'] }}" @disabled($disabled) @checked(!$disabled && isset($marks[$contact['index']])) data-import-select></td>
                                             <td><strong>{{ $contact['name'] ?: 'Nome não informado' }}</strong><small>{{ $contact['email'] }}</small><small>{{ ['personal'=>'Pessoal','business'=>'Corporativo informado','unknown'=>'Tipo não classificado'][$contact['type']] }}</small></td>
                                             <td>{{ $contact['company'] ?: '—' }}<small>{{ $contact['job'] ?: '—' }}</small></td>
-                                            <td><span class="ec-import-state {{ $isBlocked ? 'is-blocked' : ($isChosen ? 'is-added' : '') }}">{{ $isBlocked ? (\App\Services\Campaigns\CampaignImportChecksV3039::LABELS[$reason3039] ?? 'Impedido') : ($isChosen ? 'Já selecionado' : (isset($marks[$contact['index']]) ? 'Sem impedimento localizado' : ($overflowCount>0 ? 'Fora da seleção atual' : 'Sem impedimento localizado'))) }}</span></td>
+                                            <td><span class="ec-import-state {{ $isBlocked ? 'is-blocked' : ($isChosen ? 'is-added' : '') }}">{{ $isBlocked ? (\App\Services\Campaigns\CampaignImportEligibilityService::LABELS[$reason3039] ?? 'Impedido') : ($isChosen ? 'Já selecionado' : (isset($marks[$contact['index']]) ? 'Sem impedimento localizado' : ($overflowCount>0 ? 'Fora da seleção atual' : 'Sem impedimento localizado'))) }}</span></td>
                                         </tr>
                                     @endforeach
                                 </tbody></table></div>

@@ -4,10 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Services\Campaigns\CampaignContactTransfer;
-use App\Services\Campaigns\CampaignImportChecksV3039;
+use App\Services\Campaigns\CampaignImportEligibilityService;
 use App\Services\Campaigns\CampaignImportReader;
 use App\Services\Campaigns\CampaignImportReview;
-use App\Services\Campaigns\CampaignRecipientCapacityV3040;
+use App\Services\Campaigns\CampaignRecipientCapacity;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -33,7 +33,7 @@ final class CampaignImportController extends Controller
         $preview = $this->preview($owner, $wizard);
         $expected = $this->expected($state);
         $result = $preview === null ? null : $review->review($preview['table']['rows'], $preview['mapping']);
-        $blockedReasons = $result === null ? [] : app(CampaignImportChecksV3039::class)->blocked($result['contacts'], $owner);
+        $blockedReasons = $result === null ? [] : app(CampaignImportEligibilityService::class)->blocked($result['contacts'], $owner);
         $blocked = array_fill_keys(array_keys($blockedReasons), true);
         $chosen = array_fill_keys(array_values($expected), true);
         $contacts = $result['contacts'] ?? [];
@@ -42,7 +42,7 @@ final class CampaignImportController extends Controller
         $cap = $this->cap();
         $remaining = max(0, $cap - count($expected));
         $requestedMarks = $preview['marks'] ?? ($reviewed === [] ? $eligible : array_fill_keys(array_keys($reviewed), true));
-        $marks = CampaignRecipientCapacityV3040::fit($eligible, $requestedMarks, $remaining);
+        $marks = CampaignRecipientCapacity::fit($eligible, $requestedMarks, $remaining);
         $ready = array_intersect_key($this->availableReviewed($contacts, $reviewed, $blocked, $chosen), $marks);
         $pageCount = max(1, (int) ceil(count($contacts) / self::PAGE_SIZE));
         $requestedPage = $request->query('pagina', 1);
@@ -144,13 +144,13 @@ final class CampaignImportController extends Controller
             $expected = $this->expected($state);
             $seen = array_fill_keys(array_values($expected), true);
             $staged = $preview['reviewed'] ?? [];
-            $blocked = array_fill_keys(array_keys(app(CampaignImportChecksV3039::class)->blocked($result['contacts'], $owner)), true);
+            $blocked = array_fill_keys(array_keys(app(CampaignImportEligibilityService::class)->blocked($result['contacts'], $owner)), true);
             $pageRows = array_slice($result['contacts'], ($page - 1) * self::PAGE_SIZE, self::PAGE_SIZE);
             $pageIndexes = array_fill_keys(array_column($pageRows, 'index'), true);
             $eligible = $this->availableMarks($result['contacts'], $blocked, $seen);
             $remaining = max(0, $this->cap() - count($expected));
             $requestedMarks = $preview['marks'] ?? ($staged === [] ? $eligible : array_fill_keys(array_keys($staged), true));
-            $marks = CampaignRecipientCapacityV3040::fit($eligible, $requestedMarks, $remaining);
+            $marks = CampaignRecipientCapacity::fit($eligible, $requestedMarks, $remaining);
             $draftEvidence = $preview['draft_evidence'] ?? [];
 
             // Selection and authorization are deliberately separate. Navigation and
@@ -195,7 +195,7 @@ final class CampaignImportController extends Controller
                     $marks = [];
                 }
                 // Selection only, not authorization: keep excess addresses in the preview.
-                $marks = CampaignRecipientCapacityV3040::fit($eligible, $marks, $remaining);
+                $marks = CampaignRecipientCapacity::fit($eligible, $marks, $remaining);
                 $preview['marks'] = $marks;
                 $preview['reviewed'] = $staged;
                 $preview['draft_evidence'] = array_intersect_key($draftEvidence, $eligible);
@@ -319,7 +319,7 @@ final class CampaignImportController extends Controller
                 if (count($expected) + count($selected) > $this->cap()) {
                     throw ValidationException::withMessages(['selected' => 'A capacidade da campanha mudou. Confira a seleção atualizada.']);
                 }
-                if (app(CampaignImportChecksV3039::class)->blocked(array_column($selected, 'contact'), $owner) !== []) {
+                if (app(CampaignImportEligibilityService::class)->blocked(array_column($selected, 'contact'), $owner) !== []) {
                     throw ValidationException::withMessages(['selected' => 'O histórico, CRM ou bloqueios mudaram. Atualize a lista; nada foi adicionado.']);
                 }
                 foreach ($selected as $item) {
@@ -404,7 +404,7 @@ final class CampaignImportController extends Controller
 
     private function cap(): int
     {
-        return CampaignRecipientCapacityV3040::limit();
+        return CampaignRecipientCapacity::limit();
     }
 
     /**

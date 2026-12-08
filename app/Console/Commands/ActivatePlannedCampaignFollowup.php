@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\ReadsStringCommandInput;
 use App\Models\EmailCampaign;
 use App\Models\User;
 use App\Services\Campaigns\CampaignFollowupSettings;
@@ -12,6 +13,8 @@ use Throwable;
 /** Migra apenas a continuidade especificada na instalacao; nunca envia e-mail. */
 final class ActivatePlannedCampaignFollowup extends Command
 {
+    use ReadsStringCommandInput;
+
     protected $signature = 'campaigns:activate-existing-followup
         {--campaign= : Nome exato da campanha inicial}
         {--plan= : Nome exato do plano de follow-up}
@@ -22,8 +25,8 @@ final class ActivatePlannedCampaignFollowup extends Command
 
     public function handle(CampaignFollowupSettings $settings): int
     {
-        $campaignName = trim((string) $this->option('campaign'));
-        $planName = trim((string) $this->option('plan'));
+        $campaignName = trim($this->stringOption('campaign'));
+        $planName = trim($this->stringOption('plan'));
         $rounds = (int) $this->option('rounds');
         if ($campaignName === '' || $planName === '' || $rounds < 1 || $rounds > 4) {
             $this->error('Informe --campaign, --plan e --rounds entre 1 e 4.');

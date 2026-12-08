@@ -28,6 +28,8 @@ it('shows the C01 layout with real statistics, filters and access to Receita', f
         ->assertSee('Pendentes de verificação')
         ->assertSee('Pesquisar e refinar')
         ->assertSee('Diretório de contatos')
+        ->assertSee('<th>Empresa</th>', false)
+        ->assertDontSee('c66-company-role', false)
         ->assertDontSee('Canais da Receita')
         ->assertSee('Novo contato');
 });
