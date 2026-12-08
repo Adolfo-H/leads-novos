@@ -1,5 +1,5 @@
 {{-- CONFIGURACOES_FIGMA_V63 — view completa; preserva métodos do componente Volt original. --}}
-<section class="ec-cfg-v63 ec-cfg-profile" data-ec-settings-figma="U01-V63">
+<section class="ec-cfg-v63 ec-cfg-profile" data-ec-redesign="profile" data-ec-settings-figma="U01-V63">
     <header class="ec-cfg-hero">
         <span class="ec-cfg-kicker">CONTA</span>
         <h1>Seu perfil.</h1>
@@ -74,13 +74,14 @@
 
     @if ($this->showDeleteUser)
         <div class="ec-cfg-section-title">Gerenciar conta</div>
-        <section class="ec-cfg-card ec-cfg-delete-card" aria-label="Gerenciar conta">
+        <details class="ec-cfg-card ec-cfg-delete-card rd01-danger-zone" aria-label="Gerenciar conta">
+            <summary>Opções de exclusão permanente</summary>
             <span class="ec-cfg-pill">Ação permanente</span>
             <h2 class="ec-cfg-card-heading">Excluir minha conta</h2>
             <p>A exclusão permanente exige sua senha e está disponível somente quando permitida.</p>
             {{-- Reutiliza o modal real do Fortify/Livewire; não implementa exclusão paralela. --}}
             <div class="ec-cfg-delete-actual"><livewire:pages::settings.delete-user-form /></div>
-        </section>
+        </details>
     @endif
 
     <footer class="ec-cfg-foot">ExportControl Prospector · Configurações da conta</footer>

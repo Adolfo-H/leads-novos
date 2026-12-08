@@ -27,8 +27,12 @@
         <div class="e53-panel-heading"><h2>Estabelecimentos</h2><span class="e53-count-badge">{{ $company->establishments->count() }}</span></div>
         <div class="e53-table-wrap"><table class="e53-table"><thead><tr><th>Unidade</th><th>CNPJ</th><th>Localização</th><th>Situação</th><th>Canais</th></tr></thead><tbody>
             @forelse ($company->establishments->take(20) as $unit)
-                <tr>
-                    <td><button class="e53-table-link" type="button" x-on:click="e53SelectedUnit={{ (int) $unit->id }}">{{ $unit->type === 'matrix' ? 'Matriz' : 'Filial' }} · {{ $unit->fantasy_name ?: $unit->municipality_name ?: 'Unidade '.($unit->order_number ?: '') }}</button></td>
+                <tr x-bind:class="{ 'rd02-selected-unit': e53SelectedUnit === {{ (int) $unit->id }} }">
+                    <td>
+                        <span class="rd02-unit-kind {{ $unit->type === 'matrix' ? 'rd02-unit-matrix' : '' }}">{{ $unit->type === 'matrix' ? 'Matriz' : 'Filial' }}</span>
+                        @if ($e53Matrix?->id === $unit->id)<span class="rd02-reference-unit">Referência do dossiê</span>@endif
+                        <button class="e53-table-link" type="button" x-on:click="e53SelectedUnit={{ (int) $unit->id }}">{{ $unit->type === 'matrix' ? 'Matriz' : 'Filial' }} · {{ $unit->fantasy_name ?: $unit->municipality_name ?: 'Unidade '.($unit->order_number ?: '') }}</button>
+                    </td>
                     <td>{{ \App\Support\Cnpj::format($unit->cnpj) }}</td>
                     <td>{{ $unit->municipality_name ?: 'Não informado' }}@if($unit->state) · {{ $unit->state }}@endif</td>
                     <td>{{ $unit->registration_status ?: 'Não informada' }}</td>

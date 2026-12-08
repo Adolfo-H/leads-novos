@@ -1,6 +1,25 @@
 {{-- E05 · Resumo comercial. Dados locais; placeholders sempre explícitos. --}}
 <section class="e53-screen" x-show="dossierTab === 'commercial' && dossierView === 'summary'" x-cloak aria-label="Resumo comercial">
 {{-- DOSSIE_EXPORTACAO_V58: a leitura agora é produzida pelo serviço, sem concatenar textos brutos. --}}
+        <aside class="e53-summary-right rd02-commercial-context" aria-label="Prioridades e contexto comercial">
+            <h2 class="e53-section-title">Próxima ação</h2>
+            <article class="e53-panel e53-mini e53-next-action">
+                <span class="e53-chip {{ $e53NextTask?->due_at?->isPast() ? 'e53-chip--amber' : 'e53-chip--green' }}">{{ $e53NextTask ? ($e53NextTask->due_at?->isPast() ? 'Atrasado' : 'Em aberto') : 'Sem tarefa aberta' }}</span>
+                <h3>{{ $e53NextTask?->title ?: 'Sem ação agendada' }}</h3>
+                <p>@if($e53NextTask?->due_at)Prazo: {{ $e53NextTask->due_at->format('d/m/Y H:i') }}@else Nenhum prazo ativo identificado no HubSpot. @endif</p>
+                <p>Origem: {{ $e53NextTask ? 'Tarefa HubSpot' : 'Base local' }}</p>
+                <button class="e53-text-link" type="button" x-on:click="dossierView='history'">Ver detalhes <span aria-hidden="true">→</span></button>
+            </article>
+            <article class="e53-panel e53-context">
+                <h3>Contexto do relacionamento</h3>
+                <dl>
+                    <div><dt>Responsável</dt><dd>{{ $e53Owner }}</dd></div>
+                    <div><dt>Verificado no CRM</dt><dd>{{ $e53Crm?->checked_at?->format('d/m/Y H:i') ?: 'Não informado' }}</dd></div>
+                    <div><dt>Última atividade</dt><dd>{{ $e53LastActivity?->format('d/m/Y H:i') ?: 'Data indisponível' }}</dd></div>
+                </dl>
+            </article>
+        </aside>
+
     <div class="e53-metrics e53-metrics--four">
         <div class="e53-metric"><span>Situação CRM</span><strong>{{ $e53Status }}</strong><small>{{ $e53Deals->isNotEmpty() ? $e53Deals->count().' negócio(s) vinculado(s)' : 'Sem negócio ativo identificado' }}</small></div>
         <div class="e53-metric e53-metric--accent"><span>ICP</span><strong>{{ $e53Icp?->grade ?? '—' }} · {{ $e53Icp?->score ?? '—' }}</strong><small>{{ $e53Icp?->label ?: 'Perfil ainda não calculado' }}</small></div>
@@ -8,7 +27,7 @@
         <div class="e53-metric e53-metric--accent"><span>Score SDR</span><strong>{{ $e53Score?->score ?? '—' }}</strong><small>{{ $e53Score?->label ?: 'Score indisponível' }}</small></div>
     </div>
 
-    <div class="e53-summary-layout">
+    <div class="e53-summary-layout rd02-summary-wide">
         <div class="e53-summary-left">
                                     <h2 class="e53-section-title">Leitura comercial</h2>
             <div class="e53-mini-grid">
@@ -40,24 +59,6 @@
                 @if ($e53Deals->count() > 8)<p class="e53-muted">Exibindo 8 de {{ $e53Deals->count() }} negócios. Consulte a seção de relacionamento.</p>@endif
             </article>
         </div>
-        <aside class="e53-summary-right">
-            <h2 class="e53-section-title">Próxima ação</h2>
-            <article class="e53-panel e53-mini e53-next-action">
-                <span class="e53-chip {{ $e53NextTask?->due_at?->isPast() ? 'e53-chip--amber' : 'e53-chip--green' }}">{{ $e53NextTask ? ($e53NextTask->due_at?->isPast() ? 'Atrasado' : 'Em aberto') : 'Sem tarefa aberta' }}</span>
-                <h3>{{ $e53NextTask?->title ?: 'Sem ação agendada' }}</h3>
-                <p>@if($e53NextTask?->due_at)Prazo: {{ $e53NextTask->due_at->format('d/m/Y H:i') }}@else Nenhum prazo ativo identificado no HubSpot. @endif</p>
-                <p>Origem: {{ $e53NextTask ? 'Tarefa HubSpot' : 'Base local' }}</p>
-                <button class="e53-text-link" type="button" x-on:click="dossierView='history'">Ver detalhes <span aria-hidden="true">→</span></button>
-            </article>
-            <article class="e53-panel e53-context">
-                <h3>Contexto do relacionamento</h3>
-                <dl>
-                    <div><dt>Responsável</dt><dd>{{ $e53Owner }}</dd></div>
-                    <div><dt>Verificado no CRM</dt><dd>{{ $e53Crm?->checked_at?->format('d/m/Y H:i') ?: 'Não informado' }}</dd></div>
-                    <div><dt>Última atividade</dt><dd>{{ $e53LastActivity?->format('d/m/Y H:i') ?: 'Data indisponível' }}</dd></div>
-                </dl>
-            </article>
-        </aside>
     </div>
 
     <article class="e53-panel e53-table-panel">

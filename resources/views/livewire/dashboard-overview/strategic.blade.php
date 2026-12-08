@@ -2,7 +2,7 @@
 @php
     $ds25Number = static fn ($value): string => number_format((int) $value, 0, ',', '.');
 @endphp
-<div class="ef29-dashboard" id="ecf29-dashboard" data-dashboard-figma="D01">
+<div class="ef29-dashboard" id="ecf29-dashboard" data-ec-redesign="dashboard" data-dashboard-figma="D01">
 @if ($manager && $commercial !== null && $strategic !== null)
         @php
             // A mesma origem de dados utilizada pelos links do Dashboard V23.
@@ -190,6 +190,33 @@
             </div>
         </header>
 
+            <section class="ef29-action-panel rd01-priorities" aria-labelledby="ef29-actions-heading">
+                <h2 id="ef29-actions-heading">Comece por aqui</h2>
+                @php
+                    $ef29Focus = [
+                        ['title' => 'Minhas tarefas atrasadas', 'value' => $ds25MyDueTasks['overdue'],
+                         'note' => 'Retome as tarefas vencidas atribuídas a você.',
+                         'url' => route('leads.index', ['dueActionOnly' => 1, 'queueDuePeriod' => 'overdue'])],
+                        ['title' => 'Sem responsável', 'value' => $ds25Metrics['unassigned'],
+                         'note' => 'Distribua a carteira com prévia de impacto.',
+                         'url' => route('leads.index', ['dashboardView' => 'all', 'owner' => 'unassigned'])],
+                        ['title' => 'Registros sem CNPJ', 'value' => $ds25CrmWithoutCnpj,
+                         'note' => 'Confira a identidade fiscal do CRM.',
+                         'url' => route('leads.index', ['hubSpotOnly' => 1])],
+                    ];
+                @endphp
+                <div class="ef29-focus-list">
+                    @foreach ($ef29Focus as $action)
+                        <a href="{{ $action['url'] }}" wire:navigate class="ef29-focus rd01-priority rd01-priority-{{ $loop->index }}">
+                            <span class="rd01-priority-label">{{ $action['title'] }}</span>
+                            <strong>{{ $ds25Number($action['value']) }}</strong>
+                            <span class="rd01-priority-note">{{ $action['note'] }}</span>
+                            <span class="rd01-priority-link">Abrir fila <span aria-hidden="true">→</span></span>
+                        </a>
+                    @endforeach
+                </div>
+            </section>
+
         <section class="ef29-kpis" aria-label="Indicadores comerciais reais">
             @foreach ($ds25Cards as $card)
                 <a href="{{ $card['url'] }}" wire:navigate
@@ -247,30 +274,33 @@
                 @endif
             </section>
 
-            <section class="ef29-action-panel" aria-labelledby="ef29-actions-heading">
-                <h2 id="ef29-actions-heading">Comece por aqui</h2>
+
+        <section class="ef29-more-actions rd01-secondary-actions" aria-labelledby="ef29-more-heading">
+            <h2 id="ef29-more-heading">Outras ações rápidas</h2>
+            <div class="ef29-more-grid">
                 @php
-                    $ef29Focus = [
-                        ['title' => 'Minhas tarefas atrasadas', 'value' => $ds25MyDueTasks['overdue'],
-                         'note' => 'Retome as tarefas vencidas atribuídas a você.',
-                         'url' => route('leads.index', ['dueActionOnly' => 1, 'queueDuePeriod' => 'overdue'])],
-                        ['title' => 'Sem responsável', 'value' => $ds25Metrics['unassigned'],
-                         'note' => 'Distribua a carteira com prévia de impacto.',
-                         'url' => route('leads.index', ['dashboardView' => 'all', 'owner' => 'unassigned'])],
-                        ['title' => 'Registros sem CNPJ', 'value' => $ds25CrmWithoutCnpj,
-                         'note' => 'Confira a identidade fiscal do CRM.',
-                         'url' => route('leads.index', ['hubSpotOnly' => 1])],
+                    $ef29More = [
+                        ['tag' => 'Reprospecção', 'title' => 'Parados há 90 dias',
+                         'description' => $ds25Number($ds25Metrics['stale90']).' empresas sem movimentação recente.',
+                         'url' => route('leads.index', ['dashboardView' => 'stale90'])],
+                        ['tag' => 'Descoberta', 'title' => 'Novos sem CRM',
+                         'description' => $ds25Number($ds25NewCount).' empresas para iniciar relacionamento.',
+                         'url' => route('leads.index', ['crmSituation' => 'new'])],
+                        ['tag' => 'Rotina', 'title' => 'Aguardando retorno',
+                         'description' => $ds25Number($ds25MyDueTasks['total']).' tarefas abertas vencidas ou para hoje (minha carteira HubSpot).',
+                         'url' => route('leads.index', ['dueActionOnly' => 1])],
                     ];
                 @endphp
-                <div class="ef29-focus-list">
-                    @foreach ($ef29Focus as $action)
-                        <a href="{{ $action['url'] }}" wire:navigate class="ef29-focus">
-                            <strong>{{ $ds25Number($action['value']) }} {{ mb_strtolower($action['title']) }}</strong>
-                            <span>{{ $action['note'] }}</span>
-                        </a>
-                    @endforeach
-                </div>
-            </section>
+                @foreach ($ef29More as $card)
+                    <a href="{{ $card['url'] }}" wire:navigate class="ef29-more-card">
+                        <span class="ef29-tag">{{ $card['tag'] }}</span>
+                        <strong>{{ $card['title'] }}</strong>
+                        <span>{{ $card['description'] }}</span>
+                        <em>Ver detalhes <span aria-hidden="true">→</span></em>
+                    </a>
+                @endforeach
+            </div>
+        </section>
         </div>
 
         <div class="ef29-layout ef29-layout--second">
@@ -303,32 +333,7 @@
             </section>
         </div>
 
-        <section class="ef29-more-actions" aria-labelledby="ef29-more-heading">
-            <h2 id="ef29-more-heading">Outras ações rápidas</h2>
-            <div class="ef29-more-grid">
-                @php
-                    $ef29More = [
-                        ['tag' => 'Reprospecção', 'title' => 'Parados há 90 dias',
-                         'description' => $ds25Number($ds25Metrics['stale90']).' empresas sem movimentação recente.',
-                         'url' => route('leads.index', ['dashboardView' => 'stale90'])],
-                        ['tag' => 'Descoberta', 'title' => 'Novos sem CRM',
-                         'description' => $ds25Number($ds25NewCount).' empresas para iniciar relacionamento.',
-                         'url' => route('leads.index', ['crmSituation' => 'new'])],
-                        ['tag' => 'Rotina', 'title' => 'Aguardando retorno',
-                         'description' => $ds25Number($ds25MyDueTasks['total']).' tarefas abertas vencidas ou para hoje (minha carteira HubSpot).',
-                         'url' => route('leads.index', ['dueActionOnly' => 1])],
-                    ];
-                @endphp
-                @foreach ($ef29More as $card)
-                    <a href="{{ $card['url'] }}" wire:navigate class="ef29-more-card">
-                        <span class="ef29-tag">{{ $card['tag'] }}</span>
-                        <strong>{{ $card['title'] }}</strong>
-                        <span>{{ $card['description'] }}</span>
-                        <em>Ver detalhes <span aria-hidden="true">→</span></em>
-                    </a>
-                @endforeach
-            </div>
-        </section>
+
         <footer class="ef29-footer">ExportControl Prospector · Indicadores consultados em {{ $s['consulted_at'] }} · Dados locais</footer>
     @else
         @php
@@ -386,24 +391,6 @@
             </div>
         </header>
 
-        <section class="ef29-kpis" aria-label="Meus indicadores">
-            <a class="ef29-kpi" href="{{ route('leads.index', ['owner' => 'mine']) }}" wire:navigate>
-                <span class="ef29-kpi-title">Minha carteira</span>
-                <strong class="ef29-kpi-value">{{ number_format($ef29MyPortfolio, 0, ',', '.') }}</strong>
-                <span class="ef29-kpi-caption">Empresas atribuídas a você</span>
-            </a>
-            <a class="ef29-kpi" href="{{ route('leads.index', ['dueActionOnly' => 1, 'queueDuePeriod' => 'today']) }}" wire:navigate>
-                <span class="ef29-kpi-title">Vencem hoje</span>
-                <strong class="ef29-kpi-value">{{ number_format($ef29MyToday, 0, ',', '.') }}</strong>
-                <span class="ef29-kpi-caption">Tarefas HubSpot ainda não vencidas</span>
-            </a>
-            <a class="ef29-kpi ef29-kpi--accent" href="{{ route('leads.index', ['owner' => 'mine', 'dashboardView' => 'with_deal']) }}" wire:navigate>
-                <span class="ef29-kpi-title">Meus negócios</span>
-                <strong class="ef29-kpi-value">{{ number_format($ef29MyDeals['total'], 0, ',', '.') }}</strong>
-                <span class="ef29-kpi-caption">Negócios atribuídos no HubSpot</span>
-            </a>
-        </section>
-
         <section class="ef29-today" aria-labelledby="ef29-today-heading">
             <h2 id="ef29-today-heading">Prioridades de hoje</h2>
             <div class="ef29-more-grid">
@@ -427,6 +414,26 @@
                 @endforeach
             </div>
         </section>
+
+        <section class="ef29-kpis" aria-label="Meus indicadores">
+            <a class="ef29-kpi" href="{{ route('leads.index', ['owner' => 'mine']) }}" wire:navigate>
+                <span class="ef29-kpi-title">Minha carteira</span>
+                <strong class="ef29-kpi-value">{{ number_format($ef29MyPortfolio, 0, ',', '.') }}</strong>
+                <span class="ef29-kpi-caption">Empresas atribuídas a você</span>
+            </a>
+            <a class="ef29-kpi" href="{{ route('leads.index', ['dueActionOnly' => 1, 'queueDuePeriod' => 'today']) }}" wire:navigate>
+                <span class="ef29-kpi-title">Vencem hoje</span>
+                <strong class="ef29-kpi-value">{{ number_format($ef29MyToday, 0, ',', '.') }}</strong>
+                <span class="ef29-kpi-caption">Tarefas HubSpot ainda não vencidas</span>
+            </a>
+            <a class="ef29-kpi ef29-kpi--accent" href="{{ route('leads.index', ['owner' => 'mine', 'dashboardView' => 'with_deal']) }}" wire:navigate>
+                <span class="ef29-kpi-title">Meus negócios</span>
+                <strong class="ef29-kpi-value">{{ number_format($ef29MyDeals['total'], 0, ',', '.') }}</strong>
+                <span class="ef29-kpi-caption">Negócios atribuídos no HubSpot</span>
+            </a>
+        </section>
+
+
 
         <section class="ef29-card ef29-seller-deals" aria-labelledby="ef29-seller-stages-title">
             <h2 id="ef29-seller-stages-title">Meus negócios por etapa</h2>

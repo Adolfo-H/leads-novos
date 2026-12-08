@@ -74,7 +74,7 @@
     $e53HubSpotCompanyUrl = $this->hubSpotCompanyUrl();
 @endphp
 
-<div class="e53-figma" data-ec-dossier-figma="E05-E09">
+<div class="e53-figma" data-ec-dossier-figma="E05-E09" data-ec-redesign="dossier">
     <div class="e53-crumb">
     {{-- DOSSIE_NAVEGACAO_ICP_V60 BACK: rota segura com fallback caso não haja origem. --}}
     <a href="{{ route('leads.index') }}" class="e60-back-to-leads" data-ec-return-leads

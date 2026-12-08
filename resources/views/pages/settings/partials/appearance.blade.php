@@ -1,5 +1,5 @@
 {{-- EC_APPEARANCE_V65_A243: Claro, Sistema institucional e Escuro. --}}
-<section class="ec-cfg-v63 ec-cfg-appearance" data-ec-settings-figma="U03-V63" x-data="{ theme: window.EcAppearanceV65.get() }" x-on:ec-appearance-changed.window="theme = $event.detail.mode">
+<section class="ec-cfg-v63 ec-cfg-appearance" data-ec-redesign="appearance" data-ec-settings-figma="U03-V63" x-data="{ theme: window.EcAppearanceV65.get() }" x-on:ec-appearance-changed.window="theme = $event.detail.mode">
     <header class="ec-cfg-hero">
         <span class="ec-cfg-kicker">CONTA</span>
         <h1>Deixe o espaço do seu jeito.</h1>
@@ -24,6 +24,10 @@
                 <input type="radio" name="ec-cfg-theme" value="{{ $theme }}" x-model="theme" x-on:change="window.EcAppearanceV65.set($event.target.value)"
                        class="ec-cfg-theme-input">
                 <span class="ec-cfg-pill" x-show="theme === @js($theme)" x-cloak>Selecionado</span>
+                <span class="rd01-theme-preview rd01-preview-{{ $theme }}" aria-hidden="true">
+                    <span class="rd01-preview-nav"><i></i><i></i><i></i><i></i></span>
+                    <span class="rd01-preview-content"><i></i><i></i><i></i><i></i></span>
+                </span>
                 <strong>{{ $themeLabel }}</strong>
                 <span>{{ $themeDescription }}</span>
                 <span class="ec-cfg-link">Selecionar tema →</span>

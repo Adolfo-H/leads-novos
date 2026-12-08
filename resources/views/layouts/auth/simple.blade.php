@@ -64,14 +64,11 @@
         </div>
     </aside>
     <section class="ec24-auth-main">
-        <div class="ec24-auth-top">
-            @if (request()->routeIs('login'))
-                <span>Não tem acesso?</span>
-                <a class="ec24-outline" href="{{ route('access.request.create') }}">Solicitar acesso</a>
-            @else
+        @unless (request()->routeIs('login'))
+            <div class="ec24-auth-top">
                 <a class="ec24-top-back" href="{{ route('login') }}">← Voltar para login</a>
-            @endif
-        </div>
+            </div>
+        @endunless
         <div class="ec24-auth-card">{{ $slot }}</div>
         <p class="ec24-auth-privacy">Acesso protegido · ExportControl Prospector</p>
     </section>

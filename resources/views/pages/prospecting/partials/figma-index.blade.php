@@ -5,7 +5,7 @@
 --}}
 <div class="ec-page-shell pr-workspace prv2-page prv63-page prv63-discovery"
      data-test="prospecting-workspace"
-     data-ec-prospecting-figma="P01-P02-V63"
+     data-ec-prospecting-figma="P01-P02-V63" data-ec-redesign="prospecting"
      x-data="{
          mode: '{{ $searched ? 'preview' : 'config' }}',
          dirty: false,
@@ -149,6 +149,13 @@
                     </div>
                 </div>
             </div>
+            <div class="rd02-selected-criteria" aria-label="Estados selecionados">
+                @foreach ($selectedStates as $rd02Criterion)
+                    <button type="button" class="rd02-criterion" wire:key="rd02-selectedStates-{{ $rd02Criterion }}" data-rd02-value="{{ $rd02Criterion }}"
+                        x-on:click="dirty=true; $wire.$set('selectedStates', $wire.selectedStates.filter(value => String(value) !== $el.dataset.rd02Value))"
+                        wire:loading.attr="disabled" aria-label="Remover {{ $rd02Criterion }}">{{ $rd02Criterion }} <span aria-hidden="true">×</span></button>
+                @endforeach
+            </div>
             <small>Opções prioritárias: MA, SP, PA, RO, MT, MS, TO, GO e MG.</small>
         </section>
 
@@ -179,6 +186,13 @@
                         @endforeach
                     </div>
                 </div>
+            </div>
+            <div class="rd02-selected-criteria" aria-label="CNAEs selecionados">
+                @foreach ($selectedCnaes as $rd02Criterion)
+                    <button type="button" class="rd02-criterion" wire:key="rd02-selectedCnaes-{{ $rd02Criterion }}" data-rd02-value="{{ $rd02Criterion }}"
+                        x-on:click="dirty=true; $wire.$set('selectedCnaes', $wire.selectedCnaes.filter(value => String(value) !== $el.dataset.rd02Value))"
+                        wire:loading.attr="disabled" aria-label="Remover {{ $rd02Criterion }}">{{ $rd02Criterion }} <span aria-hidden="true">×</span></button>
+                @endforeach
             </div>
             <small>Também disponíveis: 0115600 Soja; 0111302 Milho; 1071600 Açúcar em bruto.</small>
         </section>

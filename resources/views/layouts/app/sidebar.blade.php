@@ -141,7 +141,7 @@
                     <flux:sidebar.item
                         icon="user-group"
                         :href="route('contacts.index')"
-                        :current="request()->routeIs('contacts.*')"
+                        :current="request()->routeIs('contacts.*') && ! request()->routeIs('contacts.whatsapp')"
                         wire:navigate
                         class="ec-nav-item"
                     >

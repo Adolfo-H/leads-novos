@@ -65,3 +65,9 @@
 @if (request()->routeIs('campaigns.*'))
 <link rel="stylesheet" href="{{ asset('css/ec-campaign-followup.css') }}?v=5.1" data-ec-followup-v5="true">
 @endif
+
+{{-- Design System Prospector: camada visual compartilhada, sem dependência de build. --}}
+<link rel="stylesheet" href="{{ asset('css/ec-prospector-design.css') }}?v=rd01.1" data-navigate-track>
+
+{{-- Redesign 02: empresas, prospeccao e importacoes. --}}
+<link rel="stylesheet" href="{{ asset('css/ec-prospector-business.css') }}?v=rd02.1" data-navigate-track>

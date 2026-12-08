@@ -425,11 +425,12 @@ new class extends Component
 ?>
 
 {{-- EMPRESAS_FIGMA_V64_E02: apresentação do cadastro. O método save e as validações continuam no componente original. --}}
-<div class="ecnc-page ec-e02-page" data-ec-companies-figma="E02-V64">
+<div class="ecnc-page ec-e02-page" data-ec-companies-figma="E02-V64" data-ec-redesign="company-create">
     <header class="ecnc-header ec-e02-header">
         <span class="ecnc-breadcrumb">EMPRESAS</span>
         <h1>Nova empresa</h1>
         <p>Cadastre a empresa e seu estabelecimento de referência.</p>
+        <p class="rd02-required-note"><strong>*</strong> Campos obrigatórios para salvar o cadastro.</p>
         <div class="ec-e02-actions">
             <a class="ecnc-button ecnc-secondary" href="{{ route('companies.index') }}" wire:navigate>Cancelar</a>
             <button class="ecnc-button ecnc-primary" type="submit" form="ec-e02-form" wire:loading.attr="disabled" wire:target="save">
@@ -453,7 +454,7 @@ new class extends Component
             <fieldset class="ecnc-main" wire:loading.attr="disabled" wire:target="save">
                 <legend class="ecnc-sr">Dados da nova empresa</legend>
                 <section class="ecnc-card" aria-labelledby="ec-e02-ident">
-                    <h2 id="ec-e02-ident">Identificação</h2>
+                    <h2 id="ec-e02-ident"><span class="rd02-step" aria-hidden="true">01</span> Identificação</h2>
                     <div class="ecnc-grid">
                         <div class="ecnc-field">
                             <label for="ecnc-cnpj">CNPJ <span class="ecnc-required">*</span></label>
@@ -480,7 +481,7 @@ new class extends Component
                 </section>
 
                 <section class="ecnc-card" aria-labelledby="ec-e02-location">
-                    <h2 id="ec-e02-location">Cadastro e localização</h2>
+                    <h2 id="ec-e02-location"><span class="rd02-step" aria-hidden="true">02</span> Cadastro e localização</h2>
                     <div class="ecnc-grid">
                         <div class="ecnc-field">
                             <label for="ecnc-registrationStatus">Situação cadastral</label>
@@ -520,7 +521,7 @@ new class extends Component
                 </section>
 
                 <section class="ecnc-card" aria-labelledby="ec-e02-channels">
-                    <h2 id="ec-e02-channels">Canais empresariais</h2>
+                    <h2 id="ec-e02-channels"><span class="rd02-step" aria-hidden="true">03</span> Canais empresariais</h2>
                     <div class="ecnc-grid">
                         <div class="ecnc-field">
                             <label for="ecnc-email">E-mail cadastral</label>
