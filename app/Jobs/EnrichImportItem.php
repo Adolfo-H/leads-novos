@@ -101,6 +101,12 @@ class EnrichImportItem implements ShouldQueue
             'error_message' => null,
         ]);
 
+        $metadata = $item->getAttribute('metadata');
+
+        if (! is_array($metadata)) {
+            $metadata = [];
+        }
+
         try {
             try {
                 /*
@@ -118,19 +124,22 @@ class EnrichImportItem implements ShouldQueue
                             $groupProvider,
                         );
 
-                $metadata = [
-                    'provider' => $groupProvider
-                        ->name(),
+                $metadata = array_merge(
+                    $metadata,
+                    [
+                        'provider' => $groupProvider
+                            ->name(),
 
-                    'group_enrichment' => true,
+                        'group_enrichment' => true,
 
-                    'establishments' => $company
-                        ->establishments
-                        ->count(),
+                        'establishments' => $company
+                            ->establishments
+                            ->count(),
 
-                    'processed_at' => now()
-                        ->toIso8601String(),
-                ];
+                        'processed_at' => now()
+                            ->toIso8601String(),
+                    ]
+                );
 
             } catch (
                 CnpjNotFoundException
@@ -163,19 +172,22 @@ class EnrichImportItem implements ShouldQueue
                     $company
                 );
 
-                $metadata = [
-                    'provider' => $pointProvider
-                        ->name(),
+                $metadata = array_merge(
+                    $metadata,
+                    [
+                        'provider' => $pointProvider
+                            ->name(),
 
-                    'group_enrichment' => false,
+                        'group_enrichment' => false,
 
-                    'fallback_reason' => 'not_found_in_local_receita',
+                        'fallback_reason' => 'not_found_in_local_receita',
 
-                    'response' => $data,
+                        'response' => $data,
 
-                    'processed_at' => now()
-                        ->toIso8601String(),
-                ];
+                        'processed_at' => now()
+                            ->toIso8601String(),
+                    ]
+                );
             }
 
             /*

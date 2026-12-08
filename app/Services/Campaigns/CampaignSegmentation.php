@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\DB;
 /** Seleciona contatos REAIS HubSpot/manuais sem inventar vínculos com Receita/CNPJ. */
 final class CampaignSegmentation
 {
+    private const CUSTOMER_STAGES = ['customer', 'client', 'cliente', 'evangelist'];
+
     // EC_RECEITA_UNIFIED_V10: canais de e-mail corporativo da Receita exigem revisão comercial.
 
     /** @param array<string, string|bool> $filters
@@ -17,10 +19,27 @@ final class CampaignSegmentation
     public function preview(array $filters, int $max = 100): array
     {
         $max = max(1, min(500, $max));
+        $customerStagePlaceholders = implode(', ', array_fill(0, count(self::CUSTOMER_STAGES), '?'));
         $hubspot = DB::table('hubspot_contacts as h')
             ->selectRaw("('hubspot:' || CAST(h.hubspot_id AS VARCHAR)) AS source_key")
             ->selectRaw("TRIM(COALESCE(h.first_name, '') || ' ' || COALESCE(h.last_name, '')) AS person_name")
-            ->selectRaw('h.email AS email, h.company_name AS company_name, h.job_title AS job_title, h.lifecycle_stage AS lifecycle')
+            ->selectRaw('h.email AS email, h.company_name AS company_name, h.job_title AS job_title')
+            ->selectRaw(
+                "CASE WHEN LOWER(TRIM(COALESCE(h.lifecycle_stage, ''))) IN ({$customerStagePlaceholders}) "
+                .'OR EXISTS (SELECT 1 FROM hubspot_company_contact AS hcc '
+                .'INNER JOIN hubspot_companies AS associated_company ON associated_company.id = hcc.hubspot_company_id '
+                ."WHERE hcc.hubspot_contact_id = h.id AND LOWER(TRIM(COALESCE(associated_company.lifecycle_stage, ''))) "
+                ."IN ({$customerStagePlaceholders})) "
+                .'OR EXISTS (SELECT 1 FROM hubspot_deal_contact AS hdc '
+                .'INNER JOIN hubspot_deals AS associated_deal ON associated_deal.id = hdc.hubspot_deal_id '
+                .'WHERE hdc.hubspot_contact_id = h.id AND associated_deal.is_closed_won = ?) '
+                .'OR EXISTS (SELECT 1 FROM hubspot_company_contact AS hcc '
+                .'INNER JOIN hubspot_company_deal AS hcd ON hcd.hubspot_company_id = hcc.hubspot_company_id '
+                .'INNER JOIN hubspot_deals AS associated_deal ON associated_deal.id = hcd.hubspot_deal_id '
+                .'WHERE hcc.hubspot_contact_id = h.id AND associated_deal.is_closed_won = ?) '
+                ."THEN 'customer' ELSE h.lifecycle_stage END AS lifecycle",
+                [...self::CUSTOMER_STAGES, ...self::CUSTOMER_STAGES, true, true],
+            )
             ->selectRaw("'hubspot' AS origin")
             ->whereNotNull('h.hubspot_id')->whereNotNull('h.email')->where('h.email', '<>', '');
         $manual = DB::table('commercial_contacts as m')

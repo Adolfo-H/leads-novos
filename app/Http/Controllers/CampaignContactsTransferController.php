@@ -5,7 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Services\Campaigns\CampaignAudience;
 use App\Services\Campaigns\CampaignContactTransfer;
-use App\Services\Campaigns\CampaignRecipientCapacityV3040;
+use App\Services\Campaigns\CampaignRecipientCapacity;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -19,7 +19,7 @@ final class CampaignContactsTransferController extends Controller
         $actor = $request->user();
         abort_unless($actor instanceof User && $actor->isCommercialManager(), 403);
 
-        $limit = CampaignRecipientCapacityV3040::limit();
+        $limit = CampaignRecipientCapacity::limit();
         /** @var array{campaign_transfer_token:string,campaign_contacts_v92:list<string>,campaign_emails_v92:array<string,string>} $data */
         $data = $request->validate([
             'campaign_transfer_token' => ['required', 'uuid'],

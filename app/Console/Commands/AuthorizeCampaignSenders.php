@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\ReadsStringCommandInput;
 use App\Services\Campaigns\DualCampaignSenders;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Schema;
@@ -9,6 +10,8 @@ use RuntimeException;
 
 class AuthorizeCampaignSenders extends Command
 {
+    use ReadsStringCommandInput;
+
     protected $signature = 'campaigns:authorize-senders {--provider-reference= : Referência da autorização do provedor}';
 
     protected $description = 'Autoriza caixas dedicadas para novas campanhas; não inicia envios';
@@ -20,7 +23,7 @@ class AuthorizeCampaignSenders extends Command
 
             return self::FAILURE;
         }
-        $reference = trim((string) $this->option('provider-reference'));
+        $reference = trim($this->stringOption('provider-reference'));
         if ($reference === '') {
             $reference = trim((string) $this->ask('Referência da autorização do provedor (chamado ou e-mail)'));
         }

@@ -30,6 +30,9 @@ class DashboardOverview extends Component
 {
     use WithoutUrlPagination, WithPagination;
 
+    /** @var list<array{code: string, total: int}>|null */
+    private ?array $establishmentStateCounts = null;
+
     #[Locked]
     public string $dataset = '';
 
@@ -108,27 +111,7 @@ class DashboardOverview extends Component
         $matrices = (int) ($stats->matrices ?? 0);
         $branches = (int) ($stats->branches ?? 0);
 
-        $states = DB::table('establishments as e')
-            ->selectRaw(self::STATE_SQL.' AS code, COUNT(*) AS total')
-            ->groupByRaw(self::STATE_SQL)
-            ->orderByDesc('total')
-            ->orderBy('code')
-            ->limit(5)
-            ->get()
-            ->map(static fn (stdClass $row): array => [
-                'code' => (string) $row->code,
-                'total' => (int) $row->total,
-            ])->values()->all();
-
-        /*
-         * Garante explicitamente uma lista sequencial
-         * para o contrato de retorno do summary().
-         *
-         * @var list<array{code: string, total: int}> $states
-         */
-        $states = array_values(
-            $states
-        );
+        $states = array_slice($this->establishmentStateCounts(), 0, 5);
 
         return [
             'companies' => DB::table('companies')->count(),
@@ -329,28 +312,51 @@ class DashboardOverview extends Component
             return [];
         }
 
-        $rows = DB::table('establishments as e')
-            ->selectRaw(self::STATE_SQL.' AS code, COUNT(*) AS total')
-            ->groupByRaw(self::STATE_SQL)
-            ->get();
-
         $counts = [];
 
-        foreach ($rows as $row) {
-            $code = (string) ($row->code ?? '');
+        foreach ($this->establishmentStateCounts() as $row) {
+            $code = $row['code'];
 
             if (preg_match('/^[A-Z]{2}$/D', $code) !== 1) {
                 continue;
             }
 
-            $counts[$code] = (int) ($row->total ?? 0);
+            $counts[$code] = $row['total'];
         }
 
         return $counts;
     }
 
+    /**
+     * Share the single state aggregation between summary cards and the map.
+     *
+     * @return list<array{code: string, total: int}>
+     */
+    private function establishmentStateCounts(): array
+    {
+        if ($this->establishmentStateCounts !== null) {
+            return $this->establishmentStateCounts;
+        }
+
+        $this->establishmentStateCounts = array_values(DB::table('establishments as e')
+            ->selectRaw(self::STATE_SQL.' AS code, COUNT(*) AS total')
+            ->groupByRaw(self::STATE_SQL)
+            ->orderByDesc('total')
+            ->orderBy('code')
+            ->get()
+            ->map(static fn (stdClass $row): array => [
+                'code' => (string) $row->code,
+                'total' => (int) $row->total,
+            ])
+            ->values()
+            ->all());
+
+        return $this->establishmentStateCounts;
+    }
+
     public function refreshSummary(): void
     {
+        $this->establishmentStateCounts = null;
         unset($this->summary, $this->records, $this->commercialSummary, $this->strategicMetrics, $this->myHubSpotStageSummary, $this->stateMapCounts);
     }
 

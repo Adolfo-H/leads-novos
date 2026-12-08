@@ -7,7 +7,7 @@ use App\Models\HubSpotCompany;
 use App\Models\HubSpotContact;
 use App\Models\HubSpotDeal;
 use App\Models\User;
-use App\Services\Campaigns\CampaignImportChecksV3039;
+use App\Services\Campaigns\CampaignImportEligibilityService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
@@ -59,12 +59,14 @@ it('screens previous sends, opt-outs, active campaigns, customers, domains and c
     $deal = HubSpotDeal::query()->create(['hubspot_id' => '30390005', 'name' => 'Negociação', 'is_closed' => false, 'is_closed_won' => false]);
     $deal->contacts()->attach($open->id);
     CustomerRegistryEntry::query()->create(['corporate_name' => 'Cliente Registro', 'source' => 'test', 'enabled' => true]);
-    $addresses = ['optout@example.test', 'sent@example.test', 'busy@example.test', 'uncertain@example.test', 'associated@gmail.com', 'customer@example.test', 'deal@example.test', 'x@cliente-arvore.example.test', 'other@gmail.com', 'registry@example.test', 'new@gmail.com'];
+    CustomerRegistryEntry::query()->create(['corporate_name' => 'Cliente via HubSpot', 'source' => 'test', 'enabled' => true]);
+    HubSpotContact::query()->create(['hubspot_id' => '30390007', 'email' => 'registry-hubspot@example.test', 'company_name' => 'Cliente via HubSpot']);
+    $addresses = ['OPTOUT@example.test', 'sent@example.test', 'busy@example.test', 'uncertain@example.test', 'associated@gmail.com', 'customer@example.test', 'deal@example.test', 'x@cliente-arvore.example.test', 'other@gmail.com', 'registry@example.test', 'registry-hubspot@example.test', 'new@gmail.com'];
     $rows = array_map(static fn (string $email): array => ['email' => $email, 'company' => match ($email) {
         'other@gmail.com' => 'Cliente Arvore', 'registry@example.test' => 'Cliente Registro', default => ''
     }], $addresses);
-    $blocked = app(CampaignImportChecksV3039::class)->blocked($rows, $user->id);
-    expect($blocked)->toHaveCount(10)
+    $blocked = app(CampaignImportEligibilityService::class)->blocked($rows, $user->id);
+    expect($blocked)->toHaveCount(11)
         ->and($blocked['optout@example.test'])->toBe('suppressed')
         ->and($blocked['sent@example.test'])->toBe('sent')
         ->and($blocked['uncertain@example.test'])->toBe('sent')
@@ -75,6 +77,7 @@ it('screens previous sends, opt-outs, active campaigns, customers, domains and c
         ->and($blocked['x@cliente-arvore.example.test'])->toBe('domain')
         ->and($blocked['other@gmail.com'])->toBe('company')
         ->and($blocked['registry@example.test'])->toBe('company')
+        ->and($blocked['registry-hubspot@example.test'])->toBe('company')
         ->and(isset($blocked['new@gmail.com']))->toBeFalse();
     Http::assertNothingSent();
 });

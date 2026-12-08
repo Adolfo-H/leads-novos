@@ -3,13 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\Agenda\MeetingLinkV3037;
+use App\Services\Agenda\PublishedCalendarV3036;
 use App\Services\Agenda\TeamAgendaV3035;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-use Illuminate\View\View;
 use Throwable;
 
 final class TeamAgendaV3035Controller extends Controller
@@ -22,7 +24,7 @@ final class TeamAgendaV3035Controller extends Controller
         return $actor;
     }
 
-    public function index(Request $request, TeamAgendaV3035 $agenda): View
+    public function index(Request $request, TeamAgendaV3035 $agenda): Response
     {
         $actor = $this->actor($request);
         $today = CarbonImmutable::now(TeamAgendaV3035::ZONE)->startOfDay();
@@ -46,8 +48,13 @@ final class TeamAgendaV3035Controller extends Controller
             $person = null;
         }
         $accounts = DB::table('ec_agenda_accounts')->where('user_id', $actor->id)->orderBy('provider')->orderBy('id')->get(['id', 'provider', 'label']);
-        $calendars = DB::table('ec_agenda_calendars')->whereIn('account_id', $accounts->pluck('id')->all())->orderBy('name')->get(['id', 'account_id', 'name', 'sharing', 'synced_at', 'sync_failed'])->groupBy('account_id');
-        $visible = $agenda->visible($actor->id, $week, $end, $person);
+        $linksReady = MeetingLinkV3037::schemaReady();
+        $calendarColumns = ['id', 'account_id', 'name', 'sharing', 'synced_at', 'sync_failed'];
+        if ($linksReady) {
+            $calendarColumns[] = 'share_meeting_links';
+        }
+        $calendars = DB::table('ec_agenda_calendars')->whereIn('account_id', $accounts->pluck('id')->all())->orderBy('name')->get($calendarColumns)->groupBy('account_id');
+        $visible = $agenda->visible($actor->id, $week, $end, $person, $linksReady);
         $days = [];
         $dayNames = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
         for ($i = 0; $i < 7; $i++) {
@@ -62,69 +69,61 @@ final class TeamAgendaV3035Controller extends Controller
             }
             $days[] = ['name' => $dayNames[$i], 'date' => $day->format('d/m'), 'today' => $day->isSameDay($today), 'events' => $entries];
         }
-        $providers = [];
-        foreach (TeamAgendaV3035::PROVIDERS as $code => $label) {
-            $providers[$code] = ['label' => $label, 'ready' => $agenda->ready($code), 'callback' => $agenda->redirectUri($code)];
-        }
         // Show freshness only for calendars explicitly shared, never private calendar names/accounts.
         $freshAfter = CarbonImmutable::now('UTC')->subHours(2)->format('Y-m-d H:i:s');
         $startUtc = $week->utc()->format('Y-m-d H:i:s');
         $endUtc = $end->utc()->format('Y-m-d H:i:s');
         $coverage = DB::table('ec_agenda_calendars as c')->join('ec_agenda_accounts as a', 'a.id', '=', 'c.account_id')
-            ->whereIn('c.sharing', ['busy', 'details'])->whereIn('a.user_id', $people->pluck('id')->all())
-            ->get(['a.user_id', 'c.synced_at', 'c.sync_failed', 'c.window_start', 'c.window_end'])->groupBy('user_id');
+            ->where('a.provider', 'ics')->whereIn('c.sharing', ['busy', 'details'])->whereIn('a.user_id', $people->pluck('id')->all())
+            ->get(['a.user_id', 'a.provider', 'c.synced_at', 'c.sync_failed', 'c.window_start', 'c.window_end'])->groupBy('user_id');
         $peopleStatus = [];
         foreach ($people as $member) {
             $shared = $coverage->get($member->id, collect());
             $fresh = $shared->isNotEmpty() && $shared->every(fn ($c) => ! $c->sync_failed && $c->synced_at !== null && (string) $c->synced_at >= $freshAfter && $c->window_start !== null && (string) $c->window_start <= $startUtc && $c->window_end !== null && (string) $c->window_end >= $endUtc);
-            $peopleStatus[] = ['name' => $member->name, 'state' => $shared->isEmpty() ? 'Sem agenda compartilhada' : ($fresh ? 'Sincronizada para o período' : 'Atualização necessária / período parcial')];
+            $hasIcs = $shared->contains(fn ($c) => $c->provider === 'ics');
+            $recent = $shared->isNotEmpty() && $shared->every(fn ($c) => ! $c->sync_failed && $c->synced_at !== null && (string) $c->synced_at >= $freshAfter);
+            $state = $shared->isEmpty() ? 'Sem agenda compartilhada' : ($fresh ? 'Sincronizada para o período' : 'Atualização necessária / período parcial');
+            if ($hasIcs && $recent) {
+                $state = 'Atualizada · cobertura do link ICS não confirmada';
+            }
+            $peopleStatus[] = ['name' => $member->name, 'state' => $state];
         }
         $previous = $week->subWeek() >= $today->subDays(37) ? $week->subWeek()->format('Y-m-d') : null;
         $next = $week->addWeek() <= $today->addDays(90) ? $week->addWeek()->format('Y-m-d') : null;
 
-        return view('agenda.index-v3035', ['actor' => $actor, 'people' => $people, 'person' => $person, 'accounts' => $accounts, 'calendars' => $calendars, 'providers' => $providers, 'days' => $days, 'week' => $week, 'previous' => $previous, 'next' => $next, 'peopleStatus' => $peopleStatus, 'sharing' => TeamAgendaV3035::SHARING]);
+        return response()->view('agenda.index-v3035', ['actor' => $actor, 'people' => $people, 'person' => $person, 'accounts' => $accounts, 'calendars' => $calendars, 'linksReady' => $linksReady, 'days' => $days, 'week' => $week, 'previous' => $previous, 'next' => $next, 'peopleStatus' => $peopleStatus, 'sharing' => TeamAgendaV3035::SHARING])->header('Cache-Control', 'private, no-store');
     }
 
-    public function connect(Request $request, string $provider, TeamAgendaV3035 $agenda): RedirectResponse
+    public function connectIcs(Request $request, PublishedCalendarV3036 $published): RedirectResponse
     {
         $actor = $this->actor($request);
-        abort_unless(isset(TeamAgendaV3035::PROVIDERS[$provider]), 404);
-        if (! $agenda->ready($provider)) {
-            return redirect()->route('agenda.index')->with('agenda_error', 'Integração ainda não configurada.');
-        }
-        $state = bin2hex(random_bytes(32));
-        $verifier = bin2hex(random_bytes(48));
-        $request->session()->put('agenda_oauth_v3035', ['user' => $actor->id, 'provider' => $provider, 'state' => $state, 'verifier' => $verifier, 'expires' => time() + 600]);
-
-        return redirect()->away($agenda->authorizationUrl($provider, $state, $verifier));
-    }
-
-    public function callback(Request $request, string $provider, TeamAgendaV3035 $agenda): RedirectResponse
-    {
-        $actor = $this->actor($request);
-        $pending = $request->session()->pull('agenda_oauth_v3035');
-        $state = $request->query('state');
-        $code = $request->query('code');
-        if (! is_array($pending) || ! is_string($state) || ! is_string($pending['state'] ?? null) || ! hash_equals($pending['state'], $state) || ($pending['user'] ?? null) !== $actor->id || ($pending['provider'] ?? null) !== $provider || (int) ($pending['expires'] ?? 0) < time() || ! is_string($code) || $code === '' || strlen($code) > 4096 || ! is_string($pending['verifier'] ?? null)) {
-            return redirect()->route('agenda.index')->with('agenda_error', 'Autorização cancelada, expirada ou inválida. Inicie novamente pela Agenda.');
+        // Avoid validator flashing the private link into session old input.
+        $name = $request->input('ics_name');
+        $url = $request->input('ics_url');
+        if (! is_string($name) || trim($name) === '' || mb_strlen($name) > 100 || str_contains($name, '://') || ! is_string($url) || ! PublishedCalendarV3036::accepts($url) || $request->input('ics_confirm') !== '1') {
+            return redirect()->route('agenda.index')->with('agenda_error', 'Confira o nome, o link ICS do Outlook ou Google e a autorização de publicação.');
         }
         try {
-            $agenda->connect($actor->id, $provider, $code, $pending['verifier']);
+            $published->connect($actor->id, trim($name), $url);
         } catch (Throwable) {
-            return redirect()->route('agenda.index')->with('agenda_error', 'Não foi possível conectar. Confira o consentimento, as credenciais e a URL de retorno.');
+            return redirect()->route('agenda.index')->with('agenda_error', 'Não foi possível cadastrar a agenda ICS. Confira o limite de conexões e tente novamente.');
         }
 
-        return redirect()->route('agenda.index')->with('agenda_ok', 'Conta conectada. Escolha as agendas e o compartilhamento; depois sincronize.');
+        return redirect()->route('agenda.index')->with('agenda_ok', 'Agenda ICS cadastrada. Escolha a visibilidade e clique em Sincronizar agora.');
     }
 
     public function sharing(Request $request, int $calendar): RedirectResponse
     {
         $actor = $this->actor($request);
-        $data = $request->validate(['sharing' => ['required', Rule::in(array_keys(TeamAgendaV3035::SHARING))]]);
+        $data = $request->validate(['sharing' => ['required', Rule::in(array_keys(TeamAgendaV3035::SHARING))], 'share_meeting_links' => ['sometimes', 'boolean']]);
         DB::transaction(function () use ($actor, $calendar, $data): void {
-            $row = DB::table('ec_agenda_calendars')->where('id', $calendar)->whereIn('account_id', DB::table('ec_agenda_accounts')->where('user_id', $actor->id)->select('id'))->lockForUpdate()->first();
+            $row = DB::table('ec_agenda_calendars')->where('id', $calendar)->whereIn('account_id', DB::table('ec_agenda_accounts')->where('user_id', $actor->id)->where('provider', 'ics')->select('id'))->lockForUpdate()->first();
             abort_if($row === null, 404);
-            DB::table('ec_agenda_calendars')->where('id', $calendar)->update(['sharing' => $data['sharing'], 'updated_at' => now('UTC')]);
+            $updates = ['sharing' => $data['sharing'], 'updated_at' => now('UTC')];
+            if (MeetingLinkV3037::schemaReady()) {
+                $updates['share_meeting_links'] = $data['sharing'] === 'details' && (bool) ($data['share_meeting_links'] ?? false);
+            }
+            DB::table('ec_agenda_calendars')->where('id', $calendar)->update($updates);
             if ($data['sharing'] === 'off') {
                 DB::table('ec_agenda_events')->where('calendar_id', $calendar)->delete();
                 DB::table('ec_agenda_calendars')->where('id', $calendar)->update(['synced_at' => null, 'window_start' => null, 'window_end' => null, 'sync_failed' => false]);
@@ -137,11 +136,11 @@ final class TeamAgendaV3035Controller extends Controller
     public function sync(Request $request, int $account, TeamAgendaV3035 $agenda): RedirectResponse
     {
         $actor = $this->actor($request);
-        abort_unless(DB::table('ec_agenda_accounts')->where('id', $account)->where('user_id', $actor->id)->exists(), 404);
+        abort_unless(DB::table('ec_agenda_accounts')->where('id', $account)->where('user_id', $actor->id)->where('provider', 'ics')->exists(), 404);
         try {
             $failures = $agenda->sync($account, $actor->id);
         } catch (Throwable) {
-            return redirect()->route('agenda.index')->with('agenda_error', 'Sincronização não concluída. Confira a autorização e reconecte se necessário.');
+            return redirect()->route('agenda.index')->with('agenda_error', 'Sincronização não concluída. Confira a publicação ICS e reconecte se necessário.');
         }
 
         return redirect()->route('agenda.index')->with($failures ? 'agenda_error' : 'agenda_ok', $failures ? 'Algumas agendas não atualizaram. Os dados anteriores estão sinalizados como desatualizados.' : 'Agendas selecionadas sincronizadas.');

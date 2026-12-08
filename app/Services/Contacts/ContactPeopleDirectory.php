@@ -431,7 +431,7 @@ final class ContactPeopleDirectory
                 .'OR EXISTS (SELECT 1 FROM company_crm_checks cc '
                 ."WHERE cc.company_id = p.company_id AND cc.status = 'client'))",
             'deals' => $this->hasDealsSql(),
-            'unlinked' => '(hc.id IS NULL AND p.company_id IS NULL)',
+            'unlinked' => '(hc.id IS NULL AND p.company_id IS NULL AND link.linked_total IS NULL)',
             'wa_yes' => $yes,
             'wa_unknown' => '('.$hasPhone.' AND NOT '.$yes.' AND NOT '.$allNo.')',
         ];
@@ -720,10 +720,19 @@ final class ContactPeopleDirectory
             $receita->whereRaw('1=0');
         }
 
-        $primaryLink = DB::table('hubspot_company_contact')
+        $companyAssociations = DB::table('hubspot_company_contact')
             ->select('hubspot_contact_id')
-            ->selectRaw('MIN(hubspot_company_id) AS hubspot_company_id')
+            ->selectRaw('COUNT(*) AS linked_total')
+            ->selectRaw('SUM(CASE WHEN is_primary THEN 1 ELSE 0 END) AS primary_total')
+            ->selectRaw('MAX(CASE WHEN is_primary THEN hubspot_company_id ELSE NULL END) AS primary_company_id')
+            ->selectRaw('MAX(hubspot_company_id) AS only_company_id')
             ->groupBy('hubspot_contact_id');
+        $primaryLink = DB::query()
+            ->fromSub($companyAssociations, 'company_associations')
+            ->select('company_associations.hubspot_contact_id')
+            ->addSelect('company_associations.linked_total')
+            ->selectRaw('CASE WHEN company_associations.primary_total = 1 THEN company_associations.primary_company_id '
+                .'WHEN company_associations.linked_total = 1 THEN company_associations.only_company_id ELSE NULL END AS hubspot_company_id');
 
         $query = DB::query()
             ->fromSub($hubspot->unionAll($manual)->unionAll($receita), 'p')
@@ -799,7 +808,7 @@ final class ContactPeopleDirectory
                 break;
             case 'unlinked':
             case 'orphan':
-                $query->whereNull('hc.id')->whereNull('p.company_id');
+                $query->whereNull('hc.id')->whereNull('p.company_id')->whereNull('link.linked_total');
                 break;
             case 'hubspot':
                 $query->where('p.person_type', 'hubspot');
@@ -867,7 +876,9 @@ final class ContactPeopleDirectory
             $kind = $parts[1];
             $id = (int) $parts[2];
             if ($kind === 'orphan') {
-                $query->where('p.person_type', 'hubspot')->whereNull('hc.id');
+                $query->where('p.person_type', 'hubspot')
+                    ->whereNull('hc.id')
+                    ->whereNull('link.linked_total');
             } elseif ($kind === 'hubspot') {
                 $mirror = HubSpotCompany::query()->find($id);
                 $query->where(static function (Builder $q) use ($id, $mirror): void {

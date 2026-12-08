@@ -56,7 +56,7 @@ final class CampaignAudience
      */
     public function resolve(array $keys, ?int $importOwnerId = null): array
     {
-        $cap = CampaignRecipientCapacityV3040::limit();
+        $cap = CampaignRecipientCapacity::limit();
         $keys = array_values(array_unique($keys));
         if (count($keys) > $cap) {
             throw new InvalidArgumentException('A campanha ultrapassa o limite de destinatários configurado.');

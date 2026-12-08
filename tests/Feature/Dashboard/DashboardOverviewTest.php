@@ -7,7 +7,9 @@ use App\Models\Cnae;
 use App\Models\Company;
 use App\Models\Establishment;
 use App\Models\User;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
 
@@ -170,4 +172,49 @@ it('refreshes cached indicators on demand', function () {
     overviewV3Establishment();
     $page->call('refreshSummary');
     expect($page->get('summary')['establishments'])->toBe(1);
+});
+
+it('aggregates establishment states once when rendering the manager dashboard', function () {
+    overviewV3Establishment(['state' => 'PR']);
+    overviewV3Establishment(['state' => 'SP']);
+    $stateAggregationQueries = 0;
+
+    DB::listen(static function (QueryExecuted $query) use (&$stateAggregationQueries): void {
+        $sql = strtolower($query->sql);
+        if (
+            str_contains($sql, 'from "establishments" as "e"')
+            && str_contains($sql, 'group by case when length(trim(e.state))')
+        ) {
+            $stateAggregationQueries++;
+        }
+    });
+
+    Livewire::actingAs(overviewV3Manager())
+        ->test(DashboardOverview::class)
+        ->assertSee('Presença da carteira por estado');
+
+    expect($stateAggregationQueries)->toBe(1);
+});
+
+it('skips company registry summaries on the seller dashboard', function () {
+    $seller = User::factory()->create(['email_verified_at' => now()]);
+    $seller->forceFill(['commercial_role' => User::ROLE_SELLER])->save();
+    $registryQueries = 0;
+
+    DB::listen(static function (QueryExecuted $query) use (&$registryQueries): void {
+        $sql = strtolower($query->sql);
+        if (
+            str_contains($sql, 'from "establishments" as "e"')
+            || str_contains($sql, 'from "companies"')
+            || str_contains($sql, 'from "cnaes"')
+        ) {
+            $registryQueries++;
+        }
+    });
+
+    Livewire::actingAs($seller)
+        ->test(DashboardOverview::class)
+        ->assertSee('Sua próxima boa conversa');
+
+    expect($registryQueries)->toBe(0);
 });

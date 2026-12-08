@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\ReadsStringCommandInput;
 use App\Services\HubSpotExportImportService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
@@ -11,6 +12,8 @@ use Throwable;
 
 class ImportHubSpotExports extends Command
 {
+    use ReadsStringCommandInput;
+
     protected $signature =
         'hubspot:import-export
         {directory=storage/app/hubspot-import/incoming}
@@ -29,9 +32,7 @@ class ImportHubSpotExports extends Command
         try {
             $directory =
                 $this->absolutePath(
-                    (string) $this->argument(
-                        'directory'
-                    )
+                    $this->stringArgument('directory')
                 );
 
             $files = [

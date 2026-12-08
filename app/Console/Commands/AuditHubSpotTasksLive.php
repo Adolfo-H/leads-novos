@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\ReadsStringCommandInput;
 use App\Models\HubSpotTask;
 use App\Models\User;
 use App\Support\HubSpotHttpClient;
@@ -17,6 +18,8 @@ use Throwable;
  */
 final class AuditHubSpotTasksLive extends Command
 {
+    use ReadsStringCommandInput;
+
     protected $signature = 'prospector:audit-hubspot-tasks-live
         {user : E-mail ou ID do usuário no Prospector}
         {--limit=100 : Máximo de tarefas consultadas na API (1 a 200)}
@@ -35,7 +38,7 @@ final class AuditHubSpotTasksLive extends Command
 
     public function handle(): int
     {
-        $term = trim((string) $this->argument('user'));
+        $term = trim($this->stringArgument('user'));
         $user = ctype_digit($term)
             ? User::query()->find((int) $term)
             : User::query()->where('email', $term)->first();

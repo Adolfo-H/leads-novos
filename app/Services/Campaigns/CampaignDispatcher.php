@@ -51,6 +51,7 @@ final class CampaignDispatcher
             $tick = max(1, min((int) config('campaign_mail.smtp_approved_per_tick', 5), $policy['tick']));
 
             $utcNow = now('UTC');
+            $minuteCutoff = $utcNow->copy()->subMinute();
             $hourCutoff = $utcNow->copy()->subHour();
             $dayCutoff = $utcNow->copy()->subDay();
 
@@ -74,23 +75,25 @@ final class CampaignDispatcher
                         });
                 })->count();
 
+            // A cota por minuto e global tambem no modo de remetente legado.
+            // Chamadas repetidas do agendador nao podem renovar essa capacidade.
+            $minuteUsed = EmailCampaignRecipient::query()
+                ->where(static function ($query) use ($minuteCutoff): void {
+                    $query->where('attempted_at', '>=', $minuteCutoff)
+                        ->orWhere(static function ($query) use ($minuteCutoff): void {
+                            $query->where('status', 'reserved')->where('reserved_at', '>=', $minuteCutoff);
+                        });
+                })->count();
             if ($senderState['enabled']) {
                 $hourUsed += DedicatedCampaignProbe::attemptsSince($hourCutoff);
                 $dayUsed += DedicatedCampaignProbe::attemptsSince($dayCutoff);
-            }
-            $globallyAvailable = min($tick, max(0, $hour - $hourUsed), max(0, $day - $dayUsed));
-            if ($senderState['enabled']) {
-                $minuteCutoff = $utcNow->copy()->subMinute();
-                $minuteUsed = EmailCampaignRecipient::query()
-                    ->where(static function ($query) use ($minuteCutoff): void {
-                        $query->where('attempted_at', '>=', $minuteCutoff)
-                            ->orWhere(static function ($query) use ($minuteCutoff): void {
-                                $query->where('status', 'reserved')->where('reserved_at', '>=', $minuteCutoff);
-                            });
-                    })->count();
                 $minuteUsed += DedicatedCampaignProbe::attemptsSince($minuteCutoff);
-                $globallyAvailable = min($globallyAvailable, max(0, $tick - $minuteUsed));
             }
+            $globallyAvailable = min(
+                max(0, $tick - $minuteUsed),
+                max(0, $hour - $hourUsed),
+                max(0, $day - $dayUsed),
+            );
             if ($globallyAvailable === 0) {
                 return [];
             }
@@ -124,9 +127,17 @@ final class CampaignDispatcher
                                     ->where('reserved_at', '>=', $hourCutoff);
                             });
                     })->count();
+                $campaignMinuteUsed = EmailCampaignRecipient::query()
+                    ->where('email_campaign_id', $campaign->id)
+                    ->where(static function ($query) use ($minuteCutoff): void {
+                        $query->where('attempted_at', '>=', $minuteCutoff)
+                            ->orWhere(static function ($query) use ($minuteCutoff): void {
+                                $query->where('status', 'reserved')->where('reserved_at', '>=', $minuteCutoff);
+                            });
+                    })->count();
                 $available = min(
                     $remaining,
-                    $campaignTickLimit,
+                    max(0, $campaignTickLimit - $campaignMinuteUsed),
                     max(0, $campaignHourLimit - $campaignHourUsed),
                 );
                 if ($available <= 0) {

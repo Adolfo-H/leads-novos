@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\ReadsStringCommandInput;
 use App\Models\HubSpotDeal;
 use App\Models\HubSpotPipelineStage;
 use App\Models\HubSpotWebhookEvent;
@@ -21,6 +22,8 @@ use Throwable;
  */
 final class ReconcileHubSpotCommercial extends Command
 {
+    use ReadsStringCommandInput;
+
     protected $signature = 'hubspot:reconcile-commercial-v40
         {--since= : Data inicial AAAA-MM-DD (padrão: últimos 8 dias)}
         {--types=all : all, deals ou tasks}
@@ -37,7 +40,7 @@ final class ReconcileHubSpotCommercial extends Command
     public function handle(HubSpotWebhookMirrorSyncService $mirror): int
     {
         $apply = (bool) $this->option('apply');
-        $types = trim((string) $this->option('types'));
+        $types = trim($this->stringOption('types'));
         $max = (int) $this->option('max');
         if (! in_array($types, ['all', 'deals', 'tasks'], true) || $max < 1 || $max > 5000) {
             $this->error('Parâmetros inválidos. --types=all|deals|tasks e --max entre 1 e 5000.');
@@ -45,7 +48,7 @@ final class ReconcileHubSpotCommercial extends Command
             return self::FAILURE;
         }
 
-        $date = trim((string) $this->option('since'));
+        $date = trim($this->stringOption('since'));
         try {
             $since = $date === ''
                 ? CarbonImmutable::now()->subDays(8)->startOfDay()

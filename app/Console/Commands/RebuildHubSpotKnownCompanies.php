@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\ReadsStringCommandInput;
 use App\Models\Company;
 use App\Models\HubSpotCompany;
 use App\Services\CompanyGroupEnrichmentService;
@@ -13,6 +14,8 @@ use Throwable;
 
 class RebuildHubSpotKnownCompanies extends Command
 {
+    use ReadsStringCommandInput;
+
     protected $signature =
         'hubspot:rebuild-known-companies
         {--limit=0 : Quantidade máxima de raízes}
@@ -62,9 +65,7 @@ class RebuildHubSpotKnownCompanies extends Command
         $specificRoot =
             mb_strtoupper(
                 trim(
-                    (string) $this->option(
-                        'root'
-                    )
+                    $this->stringOption('root')
                 )
             );
 

@@ -104,12 +104,20 @@ class DownloadTests(unittest.TestCase):
         self.assertEqual(download('fake','123',allowed_url,Opener()),b'%PDF-test')
     @patch('attachment_download_v30.time.sleep',lambda x:None)
     def test_no_bearer_on_redirect(self):
+        redirect_error = urllib.error.HTTPError(
+            'https://api.hubapi.com/files/v3/files/123/download',
+            302,
+            'redirect',
+            {'Location': 'https://cdn2.hubspot.net/document'},
+            Response(b'redirect response'),
+        )
         class Opener:
             def open(self,req,timeout):
-                if req.host=='api.hubapi.com': raise urllib.error.HTTPError(req.full_url,302,'redirect',{'Location':'https://cdn2.hubspot.net/document'},None)
+                if req.host=='api.hubapi.com': raise redirect_error
                 assert req.get_header('Authorization') is None
                 return Response(b'%PDF-test')
         self.assertEqual(download('fake','123',allowed_url,Opener()),b'%PDF-test')
+        self.assertTrue(redirect_error.fp.closed)
     @patch('attachment_download_v30.time.sleep',lambda x:None)
     def test_html_is_not_pdf(self):
         class Opener:

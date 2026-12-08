@@ -10,7 +10,7 @@ use App\Services\Campaigns\CampaignContactTransfer;
 use App\Services\Campaigns\CampaignManager;
 use App\Services\Campaigns\CampaignPacing;
 use App\Services\Campaigns\CampaignProspectingTemplates;
-use App\Services\Campaigns\CampaignRecipientCapacityV3040;
+use App\Services\Campaigns\CampaignRecipientCapacity;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -368,7 +368,7 @@ final class CampaignWizardController extends Controller
 
     private function cap(): int
     {
-        return CampaignRecipientCapacityV3040::limit();
+        return CampaignRecipientCapacity::limit();
     }
 
     private function wizardId(Request $request): string

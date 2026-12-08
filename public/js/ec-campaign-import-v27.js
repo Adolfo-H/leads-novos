@@ -26,10 +26,6 @@
             const master=form.querySelector('[data-import-select-all]');
             const counter=form.querySelector('[data-import-selected-count]');
             function update(){
-                checks.forEach(check=>{
-                    const proof=check.closest('tr').querySelector('[data-import-proof]');
-                    if(proof){proof.required=check.checked; proof.disabled=!check.checked;}
-                });
                 const count=checks.filter(check=>check.checked).length;
                 if(counter) counter.textContent=count+' de '+checks.length+' marcados';
                 if(master){master.disabled=checks.length===0;master.checked=checks.length>0&&count===checks.length;master.indeterminate=count>0&&count<checks.length;}

@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\ReadsStringCommandInput;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -12,6 +13,8 @@ use Illuminate\Support\Facades\DB;
  */
 final class WhatsAppWebProbeCandidates extends Command
 {
+    use ReadsStringCommandInput;
+
     protected $signature = 'contacts:wa-web:candidates {--limit=5 : Máximo de 10 por execução} {--include-fixed : Incluir fixos de formato válido} {--fixed-only : Apenas telefones fixos válidos} {--slot= : Partição exclusiva 0 ou 1 (duas sessões)} {--ids= : IDs explícitos do gestor, no máximo dez}';
 
     protected $description = 'Lista até 10 telefones candidatos à conferência experimental pelo WhatsApp Web (JSON, leitura).';
@@ -28,7 +31,7 @@ final class WhatsAppWebProbeCandidates extends Command
 
         $limit = (int) $rawLimit;
         // EC_WA_V16_CANDIDATES: IDs vindo do lote aprovado pelo gestor, nunca de texto livre.
-        $rawIds = trim((string) ($this->option('ids') ?? ''));
+        $rawIds = trim($this->stringOption('ids'));
         $ids = [];
         if ($rawIds !== '') {
             if (! preg_match('/^\d+(?:,\d+){0,9}$/D', $rawIds)) {
@@ -41,8 +44,8 @@ final class WhatsAppWebProbeCandidates extends Command
                 return self::FAILURE;
             }
         }
-        $slotOption = $this->option('slot');
-        $slot = $slotOption === null || $slotOption === '' ? null : (string) $slotOption;
+        $slot = $this->stringOption('slot');
+        $slot = $slot === '' ? null : $slot;
         if ($slot !== null && ! in_array($slot, ['0', '1'], true)) {
             $this->error('--slot deve ser 0 ou 1 (ou omitido para o modo legado).');
 

@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\ReadsStringCommandInput;
 use App\Models\EmailCampaignBounce;
 use App\Models\EmailCampaignInboxCursor;
 use App\Services\Campaigns\CampaignInbox;
@@ -12,6 +13,8 @@ use Symfony\Component\Process\Process;
 
 class SyncEmailCampaignReplies extends Command
 {
+    use ReadsStringCommandInput;
+
     // EC77_RECOVERY_OPTIONS: recuperação manual de cabeçalhos recentes, sem envio.
     protected $signature = 'campaigns:sync-replies {--backfill-days=0 : Recuperar respostas recentes (1 a 14 dias)} {--backfill-max=150 : Máximo de cabeçalhos recentes (10 a 300)} {--profile= : Caixa dedicada (publicidade ou propaganda)}';
 
@@ -25,7 +28,7 @@ class SyncEmailCampaignReplies extends Command
             return self::SUCCESS;
         }
 
-        $profileKey = trim((string) $this->option('profile'));
+        $profileKey = trim($this->stringOption('profile'));
         if ($profileKey !== '') {
             return $this->syncMailbox($inbox, $profileKey);
         }

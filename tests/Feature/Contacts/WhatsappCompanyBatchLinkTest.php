@@ -6,6 +6,7 @@ use App\Models\HubSpotCompany;
 use App\Models\User;
 use App\Services\Contacts\WhatsappCompanyChannelLink;
 use App\Services\Contacts\WhatsappPublicCompanyChannels;
+use App\Support\Cnpj;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -74,6 +75,23 @@ it('shows only one linking area and selects all visible numbers of the source co
         ->assertHasNoErrors();
 
     expect(DB::table('whatsapp_company_channel_links_v16')->count())->toBe(2);
+});
+
+it('finds local companies by alphanumeric CNPJ root in the link target search', function (): void {
+    [$actor, $source] = wa17Fixture();
+    $target = Company::query()->create([
+        'cnpj_root' => 'AB12CD34',
+        'corporate_name' => 'EMPRESA CNPJ ALFANUMERICO',
+    ]);
+
+    Livewire::actingAs($actor)
+        ->test(WhatsappCompanyLinksV16::class)
+        ->call('selectGroup', $source->id)
+        ->set('companySearch', 'AB12CD34')
+        ->assertSee($target->corporate_name)
+        ->set('companySearch', 'AB12CD34EF56'.Cnpj::calculateCheckDigits('AB12CD34EF56'))
+        ->assertSee($target->corporate_name)
+        ->assertSee('Cadastro fiscal');
 });
 
 it('rejects mixed source companies and keeps all existing links unchanged', function (): void {

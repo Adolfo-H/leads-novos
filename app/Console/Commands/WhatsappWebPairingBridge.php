@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\ReadsStringCommandInput;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 
@@ -12,6 +13,8 @@ use Illuminate\Support\Facades\Cache;
  */
 final class WhatsappWebPairingBridge extends Command
 {
+    use ReadsStringCommandInput;
+
     protected $signature = 'contacts:wa-web:pairing
         {action : poll|ack|publish|clear|error|heartbeat}
         {--session= : Conta 1 ou 2}
@@ -24,7 +27,7 @@ final class WhatsappWebPairingBridge extends Command
     public function handle(): int
     {
         $session = (int) $this->option('session');
-        $action = (string) $this->argument('action');
+        $action = $this->stringArgument('action');
         if (! in_array($session, [1, 2], true)
             || ! in_array($action, ['poll', 'ack', 'publish', 'clear', 'error', 'heartbeat'], true)) {
             $this->error('Ação ou conta inválida.');
@@ -55,7 +58,7 @@ final class WhatsappWebPairingBridge extends Command
         }
 
         if ($action === 'ack') {
-            $token = (string) $this->option('token');
+            $token = $this->stringOption('token');
             if (! is_array($current) || $token === '' || ! hash_equals((string) ($current['token'] ?? ''), $token)) {
                 $this->error('Solicitação expirada ou diferente.');
 

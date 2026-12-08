@@ -490,6 +490,10 @@ final class ContactDirectory
     public static function dialLink(?string $phone): ?string
     {
         $digits = self::digits($phone);
+        $number = BrazilPhoneNumber::inspect($phone);
+        if ($number !== null && $number['e164'] !== null) {
+            $digits = $number['e164'];
+        }
 
         return strlen($digits) >= 8 && strlen($digits) <= 15 ? 'tel:+'.$digits : null;
     }

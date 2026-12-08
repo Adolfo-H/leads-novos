@@ -8,7 +8,7 @@ use App\Support\TextNormalizer;
 use Illuminate\Support\Facades\DB;
 
 /** Local read-only screening; company names/domains are exclusion signals, not identity or permission. */
-final class CampaignImportChecksV3039
+final class CampaignImportEligibilityService
 {
     public const LABELS = [
         'suppressed' => 'Bloqueado / descadastrado',
@@ -31,10 +31,18 @@ final class CampaignImportChecksV3039
         if ($contacts === []) {
             return [];
         }
-        $emails = array_values(array_unique(array_column($contacts, 'email')));
+        $emails = array_values(array_unique(array_map(
+            static fn (string $email): string => CampaignAudience::normalizedEmail($email),
+            array_column($contacts, 'email')
+        )));
         $blocked = [];
-        // Same client criteria as LeadCrmSituationService, starting from the small
-        // commercial tables instead of scanning the entire Receita directory.
+        $companyNamesByEmail = [];
+        foreach ($contacts as $contact) {
+            $companyNamesByEmail[CampaignAudience::normalizedEmail($contact['email'])][] = $contact['company'];
+        }
+
+        // Reuse core CRM client evidence from LeadCrmSituationService and add
+        // enabled customer-registry matches without scanning the Receita directory.
         $known = DB::table('company_crm_checks')->where('status', 'client')->select('company_id')
             ->union(DB::table('company_hubspot_leads')->where('work_status', 'converted')->select('company_id'))
             ->union(HubSpotCompany::query()->trustedFiscalLink()->whereNotNull('company_id')
@@ -51,11 +59,7 @@ final class CampaignImportChecksV3039
                 ->orWhereIn('id', $trusted);
         });
         $hubIds = (clone $hub)->select('hubspot_companies.id');
-        // Only actual known customers are loaded, not the entire CRM or Receita directory.
         $names = [];
-        foreach (DB::table('customer_registry_entries')->where('enabled', true)->pluck('corporate_name') as $name) {
-            $this->rememberName($names, (string) $name);
-        }
         foreach (DB::table('companies')->whereIn('id', clone $localIds)->pluck('corporate_name') as $name) {
             $this->rememberName($names, (string) $name);
         }
@@ -87,6 +91,24 @@ final class CampaignImportChecksV3039
                 }
             }
             $contactsQuery = HubSpotContact::query()->whereIn(DB::raw('LOWER(TRIM(hubspot_contacts.email))'), $chunk);
+            $crmContacts = $contactsQuery->get(['email', 'company_name']);
+            $candidateNames = [];
+            foreach ($chunk as $email) {
+                $candidateNames = array_merge($candidateNames, $companyNamesByEmail[$email] ?? []);
+            }
+            foreach ($crmContacts as $contact) {
+                $candidateNames[] = (string) $contact->company_name;
+            }
+            $normalizedCandidates = array_values(array_unique(array_filter(array_map(
+                static fn (string $name): ?string => TextNormalizer::companyName($name),
+                $candidateNames
+            ))));
+            if ($normalizedCandidates !== []) {
+                foreach (DB::table('customer_registry_entries')->where('enabled', true)
+                    ->whereIn('normalized_name', $normalizedCandidates)->pluck('corporate_name') as $name) {
+                    $this->rememberName($names, (string) $name);
+                }
+            }
             $clientContacts = (clone $contactsQuery)->where(static function ($q) use ($hubIds): void {
                 $q->whereIn(DB::raw('LOWER(TRIM(hubspot_contacts.lifecycle_stage))'), ['customer', 'client', 'cliente', 'evangelist'])
                     ->orWhereHas('companies', static fn ($co) => $co->whereIn('hubspot_companies.id', clone $hubIds))
@@ -110,19 +132,20 @@ final class CampaignImportChecksV3039
             })->pluck('email') as $email) {
                 $blocked[CampaignAudience::normalizedEmail((string) $email)] ??= 'deal';
             }
-            foreach ($contactsQuery->get(['email', 'company_name']) as $contact) {
+            foreach ($crmContacts as $contact) {
                 if (isset($names[(string) TextNormalizer::companyName((string) $contact->company_name)])) {
                     $blocked[CampaignAudience::normalizedEmail((string) $contact->email)] ??= 'company';
                 }
             }
         }
         foreach ($contacts as $contact) {
+            $email = CampaignAudience::normalizedEmail($contact['email']);
             if (isset($names[(string) TextNormalizer::companyName($contact['company'])])) {
-                $blocked[$contact['email']] ??= 'company';
+                $blocked[$email] ??= 'company';
             }
             $domain = self::domain(substr(strrchr($contact['email'], '@') ?: '', 1));
             if ($domain !== '' && isset($domains[$domain])) {
-                $blocked[$contact['email']] ??= 'domain';
+                $blocked[$email] ??= 'domain';
             }
         }
 

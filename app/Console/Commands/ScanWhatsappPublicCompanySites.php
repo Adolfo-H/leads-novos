@@ -2,12 +2,15 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\ReadsStringCommandInput;
 use App\Models\User;
 use App\Services\Contacts\WhatsappPublicSiteResearch;
 use Illuminate\Console\Command;
 
 final class ScanWhatsappPublicCompanySites extends Command
 {
+    use ReadsStringCommandInput;
+
     protected $signature = 'contacts:wa-public:scan {--limit=5 : Sites no lote (1 a 20)} {--manager-email= : E-mail do gestor} {--apply : Colocar pesquisa na fila}';
 
     protected $description = 'Pesquisa links públicos de WhatsApp em domínios registrados no HubSpot; nunca consulta WhatsApp.';
@@ -26,7 +29,7 @@ final class ScanWhatsappPublicCompanySites extends Command
 
             return self::SUCCESS;
         }
-        $user = User::query()->where('email', (string) $this->option('manager-email'))->first();
+        $user = User::query()->where('email', $this->stringOption('manager-email'))->first();
         if ($user === null || ! $user->isCommercialManager()) {
             $this->error('Gestor não encontrado/autorizado.');
 

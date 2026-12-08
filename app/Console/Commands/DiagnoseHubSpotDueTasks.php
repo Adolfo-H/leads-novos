@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\ReadsStringCommandInput;
 use App\Models\HubSpotTask;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -14,13 +15,15 @@ use Illuminate\Console\Command;
  */
 final class DiagnoseHubSpotDueTasks extends Command
 {
+    use ReadsStringCommandInput;
+
     protected $signature = 'prospector:diagnose-hubspot-tasks {user : E-mail ou ID local do usuário} {--limit=8 : Amostras de tarefas}';
 
     protected $description = 'Confere tarefas locais vencidas/hoje, responsáveis, status e frescor dos dados sem consultar a API.';
 
     public function handle(): int
     {
-        $term = trim((string) $this->argument('user'));
+        $term = trim($this->stringArgument('user'));
         $user = ctype_digit($term)
             ? User::query()->find((int) $term)
             : User::query()->where('email', $term)->first();

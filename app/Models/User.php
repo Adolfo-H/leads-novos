@@ -45,6 +45,9 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 
     public const ROLE_SELLER = 'seller';
 
+    // Non-operational state; removed identities remain for historical relations.
+    public const ROLE_REMOVED = 'removed';
+
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
 
@@ -83,8 +86,17 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             === self::ROLE_SELLER;
     }
 
+    public function isAccessRemoved(): bool
+    {
+        return $this->commercial_role === self::ROLE_REMOVED;
+    }
+
     public function commercialRoleLabel(): string
     {
+        if ($this->isAccessRemoved()) {
+            return 'Acesso removido';
+        }
+
         return $this->isCommercialManager()
             ? 'Gestor'
             : 'Vendedor';

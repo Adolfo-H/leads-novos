@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\ReadsStringCommandInput;
 use App\Services\Contacts\WhatsappWebConfirmationService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -9,15 +10,17 @@ use Illuminate\Support\Facades\DB;
 /** Salva apenas observação experimental; NUNCA altera a confirmação humana. */
 final class WhatsAppWebProbeRecord extends Command
 {
+    use ReadsStringCommandInput;
+
     protected $signature = 'contacts:wa-web:record {phone_id : ID local do telefone} {result : found|not_found|inconclusive|error} {--session= : Conta 1 ou 2 que consultou}';
 
     protected $description = 'Salva resultado experimental da consulta não oficial, sem modificar WhatsApp confirmado/não possui.';
 
     public function handle(): int
     {
-        $id = filter_var((string) $this->argument('phone_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-        $result = (string) $this->argument('result');
-        $rawSession = (string) ($this->option('session') ?? '');
+        $id = filter_var($this->stringArgument('phone_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $result = $this->stringArgument('result');
+        $rawSession = $this->stringOption('session');
         $session = $rawSession === '' ? null : (int) $rawSession;
         if ($rawSession !== '' && ! in_array($rawSession, ['1', '2'], true)) {
             $this->error('--session deve ser 1 ou 2.');

@@ -89,6 +89,11 @@ final class CommercialRoleService
                     );
                 }
 
+                // EC_ACCESS_USERS_V3038: no implicit revival through the legacy role service.
+                if ($lockedTarget->isAccessRemoved()) {
+                    throw new DomainException('Acesso removido não pode ser reativado por esta operação.');
+                }
+
                 if (
                     $lockedTarget
                         ->email_verified_at

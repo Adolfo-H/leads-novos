@@ -61,11 +61,16 @@ final class LeadDueTaskQueueService
      */
     public function counts(User $user): array
     {
-        // Evitar desvio de segundos entre duas consultas usando um único corte.
+        // Manter um corte ?nico e agregar os dois grupos exclusivos em uma consulta.
         $now = now();
-        $base = $this->forUser($user);
-        $total = (clone $base)->count();
-        $overdue = (clone $base)->where('hubspot_tasks.due_at', '<=', $now)->count();
+        $counts = $this->forUser($user)
+            ->selectRaw(
+                'COUNT(*) AS total, SUM(CASE WHEN hubspot_tasks.due_at <= ? THEN 1 ELSE 0 END) AS overdue',
+                [$now],
+            )
+            ->first();
+        $total = (int) ($counts->total ?? 0);
+        $overdue = (int) ($counts->overdue ?? 0);
 
         return [
             'total' => $total,

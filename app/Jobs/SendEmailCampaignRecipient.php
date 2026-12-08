@@ -8,6 +8,7 @@ use App\Models\EmailCampaignRecipient;
 use App\Services\Campaigns\CampaignAutomaticFollowupGuard;
 use App\Services\Campaigns\CampaignContent;
 use App\Services\Campaigns\CampaignDispatcher;
+use App\Services\Campaigns\CampaignPacing;
 use App\Services\Campaigns\CampaignSendPolicy;
 use App\Services\Campaigns\CampaignSequenceGuard;
 use App\Services\Campaigns\CampaignUnsubscribeLink;
@@ -136,16 +137,29 @@ class SendEmailCampaignRecipient implements ShouldQueue
                 ->whereNotNull('attempted_at')
                 ->where('attempted_at', '>=', $utcNow->copy()->subDay())
                 ->count();
-            $minuteLimitReached = false;
+            $minuteLimit = max(1, min((int) config('campaign_mail.smtp_approved_per_tick', 5), $policy['tick']));
+            $minuteCutoff = $utcNow->copy()->subMinute();
+            $minuteAttempts = EmailCampaignRecipient::query()->where('attempted_at', '>=', $minuteCutoff)->count();
             if ($campaign->getAttribute('sender_mode') === 'dual') {
-                $minuteLimit = max(1, min((int) config('campaign_mail.smtp_approved_per_tick', 5), $policy['tick']));
-                $minuteAttempts = EmailCampaignRecipient::query()->where('attempted_at', '>=', $utcNow->copy()->subMinute())->count();
-                $minuteAttempts += DedicatedCampaignProbe::attemptsSince($utcNow->copy()->subMinute());
+                $minuteAttempts += DedicatedCampaignProbe::attemptsSince($minuteCutoff);
                 $hourAttempts += DedicatedCampaignProbe::attemptsSince($utcNow->copy()->subHour());
                 $dayAttempts += DedicatedCampaignProbe::attemptsSince($utcNow->copy()->subDay());
-                $minuteLimitReached = $minuteAttempts >= $minuteLimit;
             }
-            if ($hourAttempts >= $hourLimit || $dayAttempts >= $dayLimit || $minuteLimitReached) {
+
+            // Reservas feitas em minutos/horas diferentes podem chegar juntas ao worker.
+            // Revalidar a cadencia individual na mesma trava, antes de qualquer SMTP.
+            $pace = app(CampaignPacing::class)->limits((int) $campaign->id);
+            $campaignLimitReached = false;
+            if ($pace !== null && $hourAttempts < $hourLimit && $dayAttempts < $dayLimit && $minuteAttempts < $minuteLimit) {
+                $campaignHourAttempts = EmailCampaignRecipient::query()
+                    ->where('email_campaign_id', $campaign->id)
+                    ->where('attempted_at', '>=', $utcNow->copy()->subHour())->count();
+                $campaignMinuteAttempts = EmailCampaignRecipient::query()
+                    ->where('email_campaign_id', $campaign->id)
+                    ->where('attempted_at', '>=', $minuteCutoff)->count();
+                $campaignLimitReached = $campaignHourAttempts >= $pace['hour'] || $campaignMinuteAttempts >= $pace['tick'];
+            }
+            if ($hourAttempts >= $hourLimit || $dayAttempts >= $dayLimit || $minuteAttempts >= $minuteLimit || $campaignLimitReached) {
                 $row->update([
                     'status' => 'pending',
                     'reserved_at' => null,

@@ -3,6 +3,7 @@
 use App\Http\Middleware\EnsureCommercialCompanyAccess;
 use App\Http\Middleware\EnsureCommercialManager;
 use App\Http\Middleware\EnsureCommercialWorkspace;
+use App\Http\Middleware\EnsureUserAccessActiveV3038;
 use App\Http\Middleware\VerifyHubSpotWebhookSignature;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -16,6 +17,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // EC_ACCESS_USERS_V3038: block revoked accounts even on non-commercial web routes.
+        $middleware->web(append: [EnsureUserAccessActiveV3038::class]);
+
         $middleware->validateCsrfTokens(
             except: [
                 'webhooks/hubspot',

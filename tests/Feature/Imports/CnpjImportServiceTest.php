@@ -65,7 +65,7 @@ it('classifies imported cnpjs', function () {
 it('uses a batched establishment lookup for a modest import', function () {
     $cnpjs = [];
 
-    foreach (range(1, 40) as $index) {
+    foreach (range(1, 81) as $index) {
         $base = str_pad(
             (string) (223334440000 + $index),
             12,
@@ -112,10 +112,48 @@ it('uses a batched establishment lookup for a modest import', function () {
         )
         ->count();
 
+    $itemInsertQueries = collect(
+        DB::getQueryLog()
+    )
+        ->filter(
+            static function (
+                array $query
+            ): bool {
+                $sql = mb_strtolower(
+                    ltrim(
+                        $query['query']
+                    )
+                );
+
+                return str_starts_with(
+                    $sql,
+                    'insert'
+                )
+                    && str_contains(
+                        $sql,
+                        'import_items'
+                    );
+            }
+        )
+        ->count();
+
+    $itemQueries = collect(
+        DB::getQueryLog()
+    )
+        ->filter(
+            static fn (array $query): bool => str_contains(
+                mb_strtolower($query['query']),
+                'import_items'
+            )
+        )
+        ->count();
+
     DB::disableQueryLog();
 
-    expect($batch->total_rows)->toBe(40);
+    expect($batch->total_rows)->toBe(81);
     expect($lookupQueries)->toBe(1);
+    expect($itemInsertQueries)->toBe(2);
+    expect($itemQueries)->toBe(2);
 });
 
 it('preserves existing and duplicate classification in a batched import', function () {
@@ -220,6 +258,26 @@ it('stores the cnpj root for valid imported items', function () {
     expect(
         $invalidItem->cnpj_root
     )->toBeNull();
+});
+
+it('preserves truncated input metadata and timestamps in bulk inserts', function () {
+    $batch = app(
+        CnpjImportService::class
+    )->import([
+        str_repeat('x', 60),
+    ]);
+
+    $item = $batch->items()->firstOrFail();
+
+    expect($item->raw_cnpj)->toHaveLength(50);
+    expect($item->metadata)->toBe([
+        'input' => [
+            'raw_truncated' => true,
+            'raw_length' => 60,
+        ],
+    ]);
+    expect($item->created_at)->not->toBeNull();
+    expect($item->updated_at)->not->toBeNull();
 });
 
 it('rejects an import above its configured row limit before creating a batch', function () {

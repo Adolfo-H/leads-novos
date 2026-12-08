@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\ReadsStringCommandInput;
 use App\Models\HubSpotCompany;
 use App\Models\HubSpotDeal;
 use App\Models\HubSpotTask;
@@ -23,6 +24,8 @@ use Throwable;
  */
 final class SyncHubSpotOwnerTasks extends Command
 {
+    use ReadsStringCommandInput;
+
     protected $signature = 'prospector:sync-hubspot-owner-tasks
         {user? : ID ou e-mail do usuário local; omitido verifica todos os owners configurados}
         {--apply : Autoriza escrita apenas no PostgreSQL/espelho local}
@@ -61,7 +64,7 @@ final class SyncHubSpotOwnerTasks extends Command
         $end = $reference->addDay();
         $apply = (bool) $this->option('apply');
 
-        $selector = trim((string) ($this->argument('user') ?? ''));
+        $selector = trim($this->stringArgument('user'));
         $users = User::query()
             ->whereNotNull('hubspot_owner_id')
             ->where('hubspot_owner_id', '<>', '');
@@ -165,7 +168,7 @@ final class SyncHubSpotOwnerTasks extends Command
 
     private function referenceDate(string $timezone): ?CarbonImmutable
     {
-        $value = trim((string) $this->option('date'));
+        $value = trim($this->stringOption('date'));
         if ($value === '') {
             return CarbonImmutable::now($timezone)->startOfDay();
         }

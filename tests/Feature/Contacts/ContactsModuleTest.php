@@ -9,6 +9,7 @@ use App\Models\HubSpotContact;
 use App\Models\HubSpotDeal;
 use App\Models\User;
 use App\Services\Contacts\ContactDirectory;
+use App\Services\Contacts\ContactPeopleDirectory;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
@@ -169,4 +170,57 @@ it('searches by the contact name without creating a second company', function ()
     $results = $directory->companies('Mariana', 'all');
     expect($results->total())->toBe(1);
     expect($results->items()[0]->record_id)->toBe($m['company']->id);
+});
+
+it('uses the Brazilian phone normalizer for local telephone links', function (): void {
+    expect(ContactDirectory::dialLink('(45) 3234-5555'))->toBe('tel:+554532345555')
+        ->and(ContactDirectory::whatsappLink('(45) 3234-5555'))->toBe('https://wa.me/554532345555')
+        ->and(ContactDirectory::dialLink('+1 202 555 0100'))->toBe('tel:+12025550100');
+});
+
+it('uses a unique primary company and leaves multiple primary associations unresolved', function (): void {
+    $nonPrimary = HubSpotCompany::query()->create([
+        'hubspot_id' => '980001',
+        'name' => 'Empresa associada sem prioridade',
+        'lifecycle_stage' => 'lead',
+    ]);
+    $primary = HubSpotCompany::query()->create([
+        'hubspot_id' => '980002',
+        'name' => 'Empresa primaria',
+        'lifecycle_stage' => 'customer',
+    ]);
+    $contact = HubSpotContact::query()->create([
+        'hubspot_id' => '980003',
+        'first_name' => 'Contato',
+        'company_name' => 'Nome CRM informado',
+    ]);
+    $nonPrimary->contacts()->attach($contact->id, ['is_primary' => false]);
+    $primary->contacts()->attach($contact->id, ['is_primary' => true]);
+
+    $directory = app(ContactPeopleDirectory::class);
+    $row = collect($directory->paginate()->items())->firstWhere('source_key', 'hubspot:980003');
+
+    expect($row)->not->toBeNull()
+        ->and($row->company_label)->toBe('Empresa primaria')
+        ->and((int) $row->is_client)->toBe(1)
+        ->and($directory->paginate('', 'clients')->total())->toBe(1);
+
+    $ambiguous = HubSpotContact::query()->create([
+        'hubspot_id' => '980004',
+        'first_name' => 'Contato ambiguo',
+        'company_name' => 'Nome CRM ambiguo',
+    ]);
+    $nonPrimary->contacts()->attach($ambiguous->id, ['is_primary' => true]);
+    $primary->contacts()->attach($ambiguous->id, ['is_primary' => true]);
+    $ambiguousRow = collect($directory->paginate()->items())->firstWhere('source_key', 'hubspot:980004');
+
+    expect($ambiguousRow)->not->toBeNull()
+        ->and($ambiguousRow->company_label)->toBe('Nome CRM ambiguo')
+        ->and((int) $ambiguousRow->is_client)->toBe(0)
+        ->and($directory->paginate('', 'clients')->total())->toBe(1)
+        ->and($directory->paginate('', 'unlinked')->total())->toBe(0)
+        ->and($directory->paginate('', 'orphan')->total())->toBe(0)
+        ->and($directory->paginate('', 'all', 'all', 'all', 'orphan:0')->total())->toBe(0)
+        ->and($directory->totalsLean()['unlinked'])->toBe(0)
+        ->and($directory->totalsAggregated()['unlinked'])->toBe(0);
 });

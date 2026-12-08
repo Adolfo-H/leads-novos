@@ -3,6 +3,7 @@
 use App\Models\Company;
 use App\Models\User;
 use App\Services\CompanyService;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
 function companyListingWorkspaceManager(): User
@@ -21,6 +22,49 @@ it('renders the compact company list and its empty state', function () {
         ->assertSee('Nenhuma empresa encontrada')
         ->assertSee('Nova empresa')
         ->assertDontSee('ec-companies-hero', false);
+});
+
+it('aggregates establishment KPI totals in one query without changing the displayed counts', function () {
+    $company = Company::query()->create([
+        'cnpj_root' => '11222333',
+        'corporate_name' => 'Empresa Contadores KPI',
+        'source' => 'manual',
+    ]);
+
+    $company->establishments()->createMany([
+        [
+            'cnpj' => '11222333000181',
+            'order_number' => '0001',
+            'check_digits' => '81',
+            'type' => 'matrix',
+            'registration_status' => 'ATIVA',
+        ],
+        [
+            'cnpj' => '11222333000262',
+            'order_number' => '0002',
+            'check_digits' => '62',
+            'type' => 'branch',
+            'registration_status' => 'BAIXADA',
+        ],
+    ]);
+
+    $aggregateQueries = 0;
+    DB::listen(static function ($query) use (&$aggregateQueries): void {
+        if (str_contains($query->sql, 'active_establishments_total')) {
+            $aggregateQueries++;
+        }
+    });
+
+    $this->actingAs(companyListingWorkspaceManager())
+        ->get(route('companies.index'))
+        ->assertSuccessful()
+        ->assertSeeInOrder([
+            'Empresas locais</span><strong>1</strong>',
+            'Estabelecimentos</span><strong>2</strong>',
+            'Ativos</span><strong>1</strong>',
+        ], false);
+
+    expect($aggregateQueries)->toBe(1);
 });
 
 it('renders a company without establishment data', function () {
