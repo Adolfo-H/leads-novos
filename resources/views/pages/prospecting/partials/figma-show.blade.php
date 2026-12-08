@@ -1,7 +1,7 @@
 {{-- EC_PROSPECTING_FIGMA_V63: P03, acompanhamento real da rodada. --}}
 <div class="ec-page-shell pr-workspace pr-run-workspace prv2-page prv2-run-page prv63-page prv63-run"
      data-test="prospecting-run-workspace"
-     data-ec-prospecting-figma="P03-V63"
+     data-ec-prospecting-figma="P03-V63" data-ec-redesign="prospecting-run"
      x-data="{ resultPage: 1 }"
      @if (in_array($this->detail['status'] ?? '', ['ready', 'processing'], true) || collect($this->detail['items'] ?? [])->contains(static fn ($row) => in_array($row['export_research_status'] ?? '', ['queued', 'processing'], true)))
          wire:poll.visible.10s
@@ -45,7 +45,8 @@
 
     <header class="prv63-page-header prv63-run-header">
         <div class="prv63-kicker-line"><span class="prv63-kicker">PROSPECÇÃO</span></div>
-        <h1>Rodada {{ $runShort }}</h1>
+        <h1>Rodada de prospecção</h1>
+        <div class="rd02-run-identity"><span>{{ $detail['created_label'] ?? 'Data não informada' }}</span><span>{{ is_array($states) && $states !== [] ? implode(' · ', $states) : 'Estados não informados' }}</span><code title="Identificador técnico da rodada">Rodada {{ $runShort }}</code></div>
         <p>Iniciada em {{ $detail['created_label'] ?? 'data não informada' }} · {{ $number($total) }} empresa(s) enviada(s) para qualificação.</p>
         <div class="prv63-top-actions">
             <a href="{{ route('prospecting.index') }}" wire:navigate class="prv63-button prv63-button-outline">Voltar à prospecção</a>
@@ -60,24 +61,6 @@
             <button type="button" class="prv63-button prv63-button-quiet" wire:click="$refresh" wire:loading.attr="disabled">Atualizar</button>
         </div>
     </header>
-
-    <div class="prv63-filter-tabs" role="group" aria-label="Filtrar resultados de prospecção">
-        @foreach ($tabs as $tab)
-            <button type="button" class="prv63-tab {{ $filter === $tab['key'] ? 'is-active' : '' }}"
-                    wire:click="$set('filter', '{{ $tab['key'] }}')" x-on:click="resultPage=1"
-                    aria-pressed="{{ $filter === $tab['key'] ? 'true' : 'false' }}">
-                {{ $tab['label'] }}
-            </button>
-        @endforeach
-        <details class="prv63-more-filters"><summary>Mais filtros <span aria-hidden="true">⌄</span></summary><div>
-            @foreach ($extraTabs as $tab)
-                <button type="button" class="prv63-tab {{ $filter === $tab['key'] ? 'is-active' : '' }}"
-                        wire:click="$set('filter', '{{ $tab['key'] }}')" x-on:click="resultPage=1">
-                    {{ $tab['label'] }} ({{ $number($tab['count']) }})
-                </button>
-            @endforeach
-        </div></details>
-    </div>
 
     <section class="prv63-metrics" aria-label="Indicadores da rodada">
         <article class="prv63-metric"><span>Cadastro processado</span><strong>{{ $number($processed) }} / {{ $number($total) }}</strong><small>{{ $percent }}% do processamento cadastral</small></article>
@@ -102,6 +85,24 @@
             <div><strong>CNAEs</strong><p>{{ is_array($cnaes) && $cnaes !== [] ? implode(', ', $cnaes) : 'Não informados' }}</p></div>
         </div>
     </details>
+
+    <div class="prv63-filter-tabs" role="group" aria-label="Filtrar resultados de prospecção">
+        @foreach ($tabs as $tab)
+            <button type="button" class="prv63-tab {{ $filter === $tab['key'] ? 'is-active' : '' }}"
+                    wire:click="$set('filter', '{{ $tab['key'] }}')" x-on:click="resultPage=1"
+                    aria-pressed="{{ $filter === $tab['key'] ? 'true' : 'false' }}">
+                {{ $tab['label'] }}
+            </button>
+        @endforeach
+        <details class="prv63-more-filters"><summary>Mais filtros <span aria-hidden="true">⌄</span></summary><div>
+            @foreach ($extraTabs as $tab)
+                <button type="button" class="prv63-tab {{ $filter === $tab['key'] ? 'is-active' : '' }}"
+                        wire:click="$set('filter', '{{ $tab['key'] }}')" x-on:click="resultPage=1">
+                    {{ $tab['label'] }} ({{ $number($tab['count']) }})
+                </button>
+            @endforeach
+        </div></details>
+    </div>
 
     <section class="prv63-card prv63-table-card prv63-results-card" id="prv63-results" aria-labelledby="prv63-results-title">
         <div class="prv63-card-heading"><div><h2 id="prv63-results-title">Resultados da qualificação</h2><small>Empresas da rodada · {{ $number(count($items)) }} registro(s) no filtro {{ $activeLabel }}</small></div></div>

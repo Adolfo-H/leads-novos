@@ -1,5 +1,5 @@
 <x-layouts::auth :title="'Confirme sua senha'">
-    <div class="ec24-head"><span class="ec24-overline">SEGURANÇA</span><h2>Confirme que é você</h2><p>Esta área contém informações protegidas. Confirme sua senha para continuar.</p></div>
+    <div class="ec24-head"><span class="ec24-overline">SEGURANÇA</span><h2>Confirme que é você</h2><p>Esta área contém informações protegidas. Confirme sua senha para continuar à página solicitada, sem alterar seus dados de acesso.</p></div>
     <form method="POST" action="{{ route('password.confirm.store') }}" class="ec24-form">
         @csrf
         <label for="password">Senha atual</label>

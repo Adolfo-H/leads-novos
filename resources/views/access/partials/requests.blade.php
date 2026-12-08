@@ -39,7 +39,7 @@
 <script defer src="{{ asset('assets/ec-access-shell-v61.js') }}?v=61.0"></script>
 <script defer src="{{ asset('assets/ec-access-modal-v62.js') }}?v=62.1"></script>
 
-<div class="ec-access-v60" id="ec-access-v60">
+<div class="ec-access-v60" id="ec-access-v60" data-ec-redesign="access">
     <div class="ec-access-v60__inner">
 
 
@@ -69,6 +69,9 @@
 
         <div class="ec-access-v60__toolbar">
             <div class="ec-access-v60__tabs" role="navigation" aria-label="Filtrar solicitações por situação">
+                <div class="rd01-access-group" role="group" aria-label="Solicitações">
+                    <span class="rd01-group-label">Histórico de solicitações</span>
+                    <div class="rd01-access-items">
                 @foreach($accessTabs as $tabKey => $tab)
                     <a
                         href="{{ request()->fullUrlWithQuery(['status' => $tabKey === 'all' ? null : $tabKey, 'contas' => null, 'page' => null]) }}"
@@ -95,13 +98,20 @@
                         <span class="ec-access-v60__tab-count">{{ $accessCounts[$tabKey] ?? 0 }}</span>
                     </a>
                 @endforeach
+                    </div>
+                </div>
                 @if(isset($accessUsers3038))
+                    <div class="rd01-access-group" role="group" aria-label="Contas">
+                        <span class="rd01-group-label">Contas de usuários</span>
+                        <div class="rd01-access-items">
                     @foreach(['ativas' => ['Usuários', $activeAccounts3038c->count()], 'removidas' => ['Removidos', $removedAccounts3038c->count()]] as $accountTab3038c => $accountLabel3038c)
                         <a href="{{ request()->fullUrlWithQuery(['contas' => $accountTab3038c, 'status' => null, 'page' => null]) }}" class="ec-access-v60__tab {{ $accountMode3038c === $accountTab3038c ? 'is-selected' : '' }}" @if($accountMode3038c === $accountTab3038c) aria-current="page" @endif>
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg>
                             <span>{{ $accountLabel3038c[0] }}</span><span class="ec-access-v60__tab-count">{{ $accountLabel3038c[1] }}</span>
                         </a>
                     @endforeach
+                        </div>
+                    </div>
                 @endif
             </div>
 

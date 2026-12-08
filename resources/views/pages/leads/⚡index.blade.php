@@ -11,19 +11,30 @@ use App\Models\Establishment;
 use App\Models\HubSpotCompany;
 use App\Models\HubSpotDeal;
 use App\Models\HubSpotPipelineStage;
+use App\Models\HubSpotTask;
 use App\Models\User;
+use App\Services\DashboardLeadMetricsService;
+use App\Services\DashboardOwnedDealsService;
+use App\Services\DashboardStageDrilldownService;
 use App\Services\HubSpotCompanyLinkService;
 use App\Services\HubSpotLeadReprospectingActionService;
 use App\Services\HubSpotLeadReprospectingService;
 use App\Services\HubSpotRealtimeHealthService;
+use App\Services\LeadCrmSituationService;
+use App\Services\LeadDueTaskExcelService;
+use App\Services\LeadDueTaskQueueService;
 use App\Services\LeadExportService;
+use App\Services\LeadGlobalStageExcelService;
 use App\Services\LeadOwnershipService;
+use App\Services\LeadUnifiedExcelService;
 use App\Services\Providers\ReceitaLocalCnpjGroupProvider;
 use App\Support\Cnpj;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Livewire\Attributes\Computed;
-use Livewire\Attributes\Url;
 use Livewire\Attributes\On;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -198,7 +209,7 @@ new class extends Component
     #[Computed]
     public function v15NewCount(): int
     {
-        return app(\App\Services\LeadCrmSituationService::class)
+        return app(LeadCrmSituationService::class)
             ->apply($this->operationalLeadQuery(), 'new')
             ->count();
     }
@@ -214,6 +225,7 @@ new class extends Component
      * LEADS_DUE_QUERY_REUSE_V242 — compatibilidade com os cards antigos.
      * EC_PROSPECTOR_V54: agora os números são de TAREFAS, e não de empresas.
      * Cada tarefa é contada uma vez, inclusive sem identidade fiscal confirmada.
+     *
      * @return array{total:int,overdue:int,today:int}
      */
     #[Computed]
@@ -224,12 +236,12 @@ new class extends Component
             return ['total' => 0, 'overdue' => 0, 'today' => 0];
         }
 
-        return app(\App\Services\LeadDueTaskQueueService::class)->counts($user);
+        return app(LeadDueTaskQueueService::class)->counts($user);
     }
 
-    /** @return \Illuminate\Pagination\LengthAwarePaginator<int, \App\Models\HubSpotTask> */
+    /** @return LengthAwarePaginator<int, HubSpotTask> */
     #[Computed]
-    public function dueHubSpotTasks(): \Illuminate\Pagination\LengthAwarePaginator
+    public function dueHubSpotTasks(): LengthAwarePaginator
     {
         $user = auth()->user();
         abort_unless($user instanceof User, 403);
@@ -237,7 +249,7 @@ new class extends Component
         $period = in_array($this->queueDuePeriod, ['overdue', 'today'], true)
             ? $this->queueDuePeriod : 'all';
 
-        return app(\App\Services\LeadDueTaskQueueService::class)
+        return app(LeadDueTaskQueueService::class)
             ->forUser($user, $period)
             ->orderBy('hubspot_tasks.due_at')
             ->orderBy('hubspot_tasks.id')
@@ -297,7 +309,7 @@ new class extends Component
     {
         if ($this->crmSituation !== '' && ! in_array(
             $this->crmSituation,
-            \App\Services\LeadCrmSituationService::SITUATIONS,
+            LeadCrmSituationService::SITUATIONS,
             true,
         )) {
             $this->crmSituation = '';
@@ -510,7 +522,7 @@ new class extends Component
                 $this->dashboardStage !== '',
                 function ($query): void {
                     $userId = (int) (auth()->id() ?? 0);
-                    $companyIds = app(\App\Services\DashboardStageDrilldownService::class)
+                    $companyIds = app(DashboardStageDrilldownService::class)
                         ->companyIdsForStage($userId, $this->dashboardStage);
                     $query->whereIn('companies.id', $companyIds);
                 }
@@ -528,7 +540,7 @@ new class extends Component
             )
             ->when(
                 $this->dashboardView === 'with_deal',
-                fn ($query) => $query->whereIn('companies.id', app(\App\Services\DashboardLeadMetricsService::class)->withDealCompanyIds())
+                fn ($query) => $query->whereIn('companies.id', app(DashboardLeadMetricsService::class)->withDealCompanyIds())
             )
             ->when(
                 $this->dashboardView !== ''
@@ -737,7 +749,7 @@ new class extends Component
             )
             ->when(
                 $this->crmSituation !== '',
-                fn ($query) => app(\App\Services\LeadCrmSituationService::class)
+                fn ($query) => app(LeadCrmSituationService::class)
                     ->apply($query, $this->crmSituation)
             )
             ->when(
@@ -764,17 +776,18 @@ new class extends Component
 
             ->when(
                 $this->dashboardView === 'overdue',
-                fn ($query) => $query->whereIn('companies.id', app(\App\Services\DashboardLeadMetricsService::class)->overdueCompanyIds())
+                fn ($query) => $query->whereIn('companies.id', app(DashboardLeadMetricsService::class)->overdueCompanyIds())
             )
             ->when(
                 $this->dashboardView === 'stale90',
-                fn ($query) => $query->whereIn('companies.id', app(\App\Services\DashboardLeadMetricsService::class)->staleCompanyIds())
+                fn ($query) => $query->whereIn('companies.id', app(DashboardLeadMetricsService::class)->staleCompanyIds())
             )
             ->when(
                 $this->dashboardCompany !== '',
                 function ($query): void {
                     if (! ctype_digit($this->dashboardCompany)) {
                         $query->whereRaw('1 = 0');
+
                         return;
                     }
                     $query->where('companies.id', (int) $this->dashboardCompany);
@@ -1209,7 +1222,8 @@ new class extends Component
     /**
      * IDs de seleção são não-confiáveis até serem validados no backend.
      * A autorização está nas queries filtradas e nunca é ampliada pelo ID enviado.
-     * @param array<mixed> $values
+     *
+     * @param  array<mixed>  $values
      * @return list<int>
      */
     private function selectedExportIdsV45(array $values): array
@@ -1229,6 +1243,7 @@ new class extends Component
                 $result[$id] = $id;
             }
         }
+
         return array_values($result);
     }
 
@@ -1244,7 +1259,7 @@ new class extends Component
             $ids = $this->selectedExportIdsV45($this->selectedDueTaskIds);
             $period = in_array($this->queueDuePeriod, ['overdue', 'today'], true)
                 ? $this->queueDuePeriod : 'all';
-            $tasks = app(\App\Services\LeadDueTaskQueueService::class)
+            $tasks = app(LeadDueTaskQueueService::class)
                 ->forUser($user, $period)
                 ->when($this->selectedDueTaskIds !== [], static function ($query) use ($ids): void {
                     if ($ids === []) {
@@ -1255,7 +1270,7 @@ new class extends Component
                 })
                 ->orderBy('hubspot_tasks.due_at')->orderBy('hubspot_tasks.id')->get();
 
-            return app(\App\Services\LeadDueTaskExcelService::class)->excel($tasks);
+            return app(LeadDueTaskExcelService::class)->excel($tasks);
         }
 
         if ($this->globalHubSpotStage !== '' || $this->personalHubSpotStage !== '') {
@@ -1267,6 +1282,7 @@ new class extends Component
                 ->when($this->selectedGlobalDealIds !== [], static function ($query) use ($ids): void {
                     if ($ids === []) {
                         $query->whereRaw('1 = 0');
+
                         return;
                     }
                     $query->whereIn('hubspot_deals.id', $ids);
@@ -1274,7 +1290,7 @@ new class extends Component
                 ->with(['companies.prospectorCompany.matrix', 'stage'])
                 ->get();
 
-            return app(\App\Services\LeadGlobalStageExcelService::class)
+            return app(LeadGlobalStageExcelService::class)
                 ->excel($deals, $this->globalHubSpotStage !== '' ? $this->globalHubSpotStage : $this->personalHubSpotStage);
         }
 
@@ -1283,6 +1299,7 @@ new class extends Component
             ->when($this->selectedLeadIds !== [], static function ($query) use ($ids): void {
                 if ($ids === []) {
                     $query->whereRaw('1 = 0');
+
                     return;
                 }
                 $query->whereIn('companies.id', $ids);
@@ -1295,7 +1312,7 @@ new class extends Component
             ->when($this->selectedLeadIds !== [], static fn ($q) => $q->whereRaw('1 = 0'))
             ->with(['deals', 'contacts', 'tasks'])->get();
 
-        return app(\App\Services\LeadUnifiedExcelService::class)
+        return app(LeadUnifiedExcelService::class)
             ->excel($companies, $crmOnly);
     }
 
@@ -2041,7 +2058,7 @@ new class extends Component
         }
 
         if ($this->dashboardStage !== '') {
-            $ids = app(\App\Services\DashboardOwnedDealsService::class)
+            $ids = app(DashboardOwnedDealsService::class)
                 ->crmOnlyIdsForStage((int) auth()->id(), $this->dashboardStage);
             $query->whereIn('hubspot_companies.id', $ids);
         }
@@ -2180,7 +2197,7 @@ new class extends Component
      * Os três estágios solicitados são garantia de apresentação, não
      * registros ou negócios artificiais.
      *
-     * @param list<array{label: string, count: int}> $stages
+     * @param  list<array{label: string, count: int}>  $stages
      * @return list<array{label: string, count: int}>
      */
     private function withMissingHubSpotStages(array $stages): array
@@ -2256,8 +2273,7 @@ new class extends Component
             ->whereNotNull('stage_id')
             ->get(['pipeline_id', 'stage_id', 'stage_label'])
             ->mapWithKeys(static function (HubSpotPipelineStage $stage): array {
-                return [trim((string) $stage->pipeline_id).'|'.trim((string) $stage->stage_id)
-                    => trim((string) $stage->stage_label)];
+                return [trim((string) $stage->pipeline_id).'|'.trim((string) $stage->stage_id) => trim((string) $stage->stage_label)];
             });
 
         $rows = HubSpotDeal::query()
@@ -2282,6 +2298,7 @@ new class extends Component
     /**
      * Pipeline LOCAL pessoal. Permanece restrito às empresas atribuídas;
      * o catálogo corrige o rótulo sem abrir acesso a outras carteiras.
+     *
      * @return list<array{label:string,count:int}>
      */
     /** Carteira usada nos cards e no clique da etapa: gestor pode escolher qualquer vendedor. */
@@ -2314,8 +2331,7 @@ new class extends Component
             ->whereNotNull('stage_id')
             ->get(['pipeline_id', 'stage_id', 'stage_label'])
             ->mapWithKeys(static function (HubSpotPipelineStage $stage): array {
-                return [trim((string) $stage->pipeline_id).'|'.trim((string) $stage->stage_id)
-                    => trim((string) $stage->stage_label)];
+                return [trim((string) $stage->pipeline_id).'|'.trim((string) $stage->stage_id) => trim((string) $stage->stage_label)];
             });
 
         $rows = HubSpotDeal::query()
@@ -3238,16 +3254,18 @@ new class extends Component
         $this->resetPage();
     }
 
-    /** @param \Illuminate\Database\Eloquent\Builder<Company> $query */
-    private function applyV42DueQueue(\Illuminate\Database\Eloquent\Builder $query): void
+    /** @param Builder<Company> $query */
+    private function applyV42DueQueue(Builder $query): void
     {
-        $service = app(\App\Services\LeadCrmSituationService::class);
+        $service = app(LeadCrmSituationService::class);
         if ($this->queueDuePeriod === 'overdue') {
             $service->dueForAuthenticatedUserPeriod($query, null, now());
+
             return;
         }
         if ($this->queueDuePeriod === 'today') {
             $service->dueForAuthenticatedUserPeriod($query, now(), today()->addDay());
+
             return;
         }
         $service->dueForAuthenticatedUser($query);
@@ -3388,10 +3406,11 @@ new class extends Component
     /**
      * Resultados do filtro GLOBAL incluem Deals sem associacao a Company.
      * Contagens e resultados seguem as mesmas regras de stage_label/stage_id.
-     * @return \Illuminate\Pagination\LengthAwarePaginator
+     *
+     * @return LengthAwarePaginator
      */
-    /** @return \Illuminate\Database\Eloquent\Builder<HubSpotDeal> */
-    private function globalHubSpotStageQuery(): \Illuminate\Database\Eloquent\Builder
+    /** @return Builder<HubSpotDeal> */
+    private function globalHubSpotStageQuery(): Builder
     {
         $stage = trim($this->globalHubSpotStage);
         $query = HubSpotDeal::query();
@@ -3419,7 +3438,7 @@ new class extends Component
         });
     }
 
-    /** @return \Illuminate\Pagination\LengthAwarePaginator */
+    /** @return LengthAwarePaginator */
     #[Computed]
     public function globalHubSpotStageDeals()
     {
@@ -3429,15 +3448,14 @@ new class extends Component
             ->paginate(15, ['*'], 'globalStageDealsPage');
     }
 
-
     /**
      * Mesmo escopo do contador "Pipeline HubSpot - Minha carteira".
      * Nunca aceita Deal por stage_label sem antes confirmar vínculo fiscal
      * confiável e atribuição da Company ao usuário autenticado.
      *
-     * @return \Illuminate\Database\Eloquent\Builder<HubSpotDeal>
+     * @return Builder<HubSpotDeal>
      */
-    private function personalHubSpotStageQuery(): \Illuminate\Database\Eloquent\Builder
+    private function personalHubSpotStageQuery(): Builder
     {
         $query = HubSpotDeal::query();
         $userId = $this->effectivePipelineOwnerId();
@@ -3467,6 +3485,7 @@ new class extends Component
             ->whereNotNull('stage_id')
             ->pluck('stage_id')
             ->all();
+
         return $query->where(static function ($matching) use ($stage, $stageIds): void {
             $matching->where('hubspot_deals.stage_label', $stage);
             if ($stageIds !== []) {
@@ -3475,7 +3494,7 @@ new class extends Component
         });
     }
 
-    /** @return \Illuminate\Pagination\LengthAwarePaginator */
+    /** @return LengthAwarePaginator */
     #[Computed]
     public function personalHubSpotStageDeals()
     {
@@ -4352,6 +4371,7 @@ new class extends Component
 {{-- LEADS_POLL_SINGLE_V249: uma atualizacao a cada 30s evita duas renderizacoes caras a cada 10s.
      Atualizacao mais frequente do status deve usar um componente isolado, nao o workspace inteiro. --}}
 <div
+    data-ec-redesign="leads"
     class="ec-page-shell leads-rf leads-v11 leads-v13 leads-v15 leads-v16 leads-v18 leads-v19 leads-v20 leads-v23 lf34-leads lf36-leads"
     wire:poll.30s="$refresh"
 >
@@ -5777,8 +5797,13 @@ new class extends Component
                             @endif
                         </div>
 
-                        <div class="lv13-next">
+                        <div class="lv13-next {{ $leadIsOverdue ? 'rd01-due-overdue' : ($leadIsDueToday ? 'rd01-due-today' : '') }}">
                             <strong>{{ $leadPrimaryAction }}</strong>
+                            @if ($leadIsOverdue)
+                                <span class="rd01-deadline-label rd01-deadline-overdue">Prazo vencido</span>
+                            @elseif ($leadIsDueToday)
+                                <span class="rd01-deadline-label rd01-deadline-today">Hoje</span>
+                            @endif
                             @if ($hubSpotLead?->last_task_due_at)
                                 <time datetime="{{ $hubSpotLead->last_task_due_at->toIso8601String() }}">{{ $hubSpotLead->last_task_due_at->format('d/m/Y') }}</time>
                             @elseif ($hubSpotLead?->last_activity_at)
@@ -5786,7 +5811,7 @@ new class extends Component
                             @endif
                         </div>
 
-                        <div class="lv13-owner">
+                        <div class="lv13-owner {{ $assignedUser === null ? 'rd01-owner-empty' : '' }}">
                             <span class="lv13-owner-avatar" aria-hidden="true">{{ $assignedUser ? mb_strtoupper(mb_substr($assignedUser->name, 0, 2)) : '—' }}</span>
                             <span class="lv13-owner-name">{{ $assignedUser?->name ?? 'Sem responsável' }}</span>
                         </div>

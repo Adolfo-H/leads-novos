@@ -37,7 +37,7 @@
     $batchCode = $batch ? 'IMP-'.str_pad((string) $batch->id, 3, '0', STR_PAD_LEFT) : '';
     $maxItemsPage = max(1, (int) ceil($items->count() / 12));
 @endphp
-<div class="ecim-page ecimv2 ecim65-page" data-ec-imports-figma="I01-I02-V65" >
+<div class="ecim-page ecimv2 ecim65-page" data-ec-imports-figma="I01-I02-V65" data-ec-redesign="imports" >
     <div class="im65-content">
         <header class="im65-hero">
             <span class="im65-eyebrow">IMPORTAÇÕES{{ $batch ? ' · Resultado do lote' : '' }}</span>
@@ -85,11 +85,13 @@
                 <a href="#im65-history">Histórico</a>
             </nav>
 
+            <div class="rd02-import-entry">
             <form id="im65-composer-form" wire:submit="process" novalidate>
                 <section class="im65-card im65-composer" id="im65-composer" aria-labelledby="im65-composer-title">
                     <h2 id="im65-composer-title">Cole sua lista</h2>
                     <label for="im65-cnpjs" class="im65-label">CNPJs</label>
-                    <textarea id="im65-cnpjs" name="cnpjs" wire:model="input" rows="5" maxlength="1000000"
+                    <div class="rd02-input-format" id="rd02-cnpj-format"><strong>Formato aceito</strong><code>00.000.000/0001-00</code><span>Um por linha, vírgula ou ponto e vírgula.</span></div>
+                    <textarea id="im65-cnpjs" aria-describedby="rd02-cnpj-format" name="cnpjs" wire:model="input" rows="5" maxlength="1000000"
                         placeholder="00.000.000/0001-00&#10;00.000.000/0002-00" spellcheck="false"
                         autocomplete="off" autocapitalize="off" aria-invalid="{{ $errors->has('input') ? 'true' : 'false' }}"
                         wire:loading.attr="disabled" wire:target="process"></textarea>
@@ -97,6 +99,7 @@
                 </section>
             </form>
 
+            <aside class="rd02-import-guide" aria-label="Como funciona a importação">
             <div class="im65-note im65-note-info" role="note">
                 <span aria-hidden="true">✓</span>
                 <div><strong>Primeiro, valide a lista</strong><p>O sistema identifica CNPJs válidos, duplicados e já cadastrados. Nenhum enriquecimento é iniciado automaticamente.</p></div>
@@ -104,6 +107,9 @@
             <div class="im65-note im65-note-success" role="note">
                 <span aria-hidden="true">✓</span>
                 <div><strong>Duas etapas distintas</strong><p>Processar valida a lista e cria um lote. A consulta cadastral começa somente após você clicar em Iniciar enriquecimento.</p></div>
+            </div>
+
+            </aside>
             </div>
 
             <section class="im65-card im65-history" id="im65-history" aria-labelledby="im65-history-title">
@@ -136,16 +142,6 @@
             </section>
         @else
             {{-- I02 — lote real, contendo ações de fila e todos os diagnósticos. --}}
-            <div class="im65-tabs" role="group" aria-label="Filtrar processamento do lote">
-                @foreach ([
-                    'all' => 'Todos', 'ready' => 'Prontos', 'queued' => 'Na fila',
-                    'processing' => 'Processando', 'completed' => 'Concluídos', 'failed' => 'Falhas',
-                ] as $tabStatus => $tabLabel)
-                    <button type="button" class="{{ $statusFilter === $tabStatus ? 'is-active' : '' }}"
-                        wire:click="$set('statusFilter', '{{ $tabStatus }}')" x-on:click="$dispatch('im65:reset-page')">{{ $tabLabel }}</button>
-                @endforeach
-            </div>
-
             @if ($finished > 0 && ! $busy && $ready === 0)
                 {{-- I02-ERRORS: resultados reais quando o enriquecimento foi finalizado. --}}
                 <section class="im65-kpis" aria-label="Resultados do enriquecimento do lote">
@@ -192,6 +188,16 @@
                     <small>{{ $format($finished) }} de {{ $format($enrichmentTotal) }} registros finalizados · {{ $format($queued) }} na fila · {{ $format($processing) }} processando</small>
                 </div>
             @endif
+
+            <div class="im65-tabs" role="group" aria-label="Filtrar processamento do lote">
+                @foreach ([
+                    'all' => 'Todos', 'ready' => 'Prontos', 'queued' => 'Na fila',
+                    'processing' => 'Processando', 'completed' => 'Concluídos', 'failed' => 'Falhas',
+                ] as $tabStatus => $tabLabel)
+                    <button type="button" class="{{ $statusFilter === $tabStatus ? 'is-active' : '' }}"
+                        wire:click="$set('statusFilter', '{{ $tabStatus }}')" x-on:click="$dispatch('im65:reset-page')">{{ $tabLabel }}@if ($tabStatus === 'failed') <span class="rd02-failed-count">{{ $format($failed) }}</span>@endif</button>
+                @endforeach
+            </div>
 
             <section class="im65-card im65-filters" aria-labelledby="im65-filters-title">
                 <h2 id="im65-filters-title">Pesquisar no lote</h2>

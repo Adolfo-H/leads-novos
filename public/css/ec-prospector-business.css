@@ -1,0 +1,96 @@
+/* ExportControl Prospector | Redesign 02. Uses the tokens introduced by RD01.
+   All rules scoped to the four workspaces. No hidden commercial actions. */
+body.ec-app-body :is([data-ec-redesign="companies"],[data-ec-redesign="company-create"],[data-ec-redesign="dossier"],[data-ec-redesign="prospecting"],[data-ec-redesign="prospecting-run"],[data-ec-redesign="imports"]) {
+    --rd02-gap: 14px;
+    --rd02-sticky-top: calc(var(--ec-topbar-height, 64px) + 6px);
+    min-width: 0;
+}
+/* Companies: global totals are visibly distinct from filtered results. */
+body.ec-app-body .eccl-page.eccl-v26.ec-e01-page[data-ec-redesign="companies"] .rd02-section-label {
+    margin: 4px 0 7px !important; font-size: 12px; font-weight: 750; color: var(--rd01-ink) !important;
+}
+body.ec-app-body .eccl-page.eccl-v26.ec-e01-page[data-ec-redesign="companies"] .rd02-section-label span { font-weight: 500; color: var(--rd01-muted) !important; }
+body.ec-app-body .eccl-page.eccl-v26.ec-e01-page[data-ec-redesign="companies"] .ec-e01-stats { gap: 10px !important; margin-bottom: 14px !important; }
+body.ec-app-body .eccl-page.eccl-v26.ec-e01-page[data-ec-redesign="companies"] .ec-e01-stat { min-height: 76px !important; padding: 12px 16px !important; border-radius: var(--rd01-radius) !important; }
+body.ec-app-body .eccl-page.eccl-v26.ec-e01-page[data-ec-redesign="companies"] .ec-e01-stat strong { font-size: clamp(23px,2vw,29px) !important; font-variant-numeric: tabular-nums; }
+body.ec-app-body .eccl-page.eccl-v26.ec-e01-page[data-ec-redesign="companies"] .ec-e01-filter-card { padding: 12px 16px !important; margin-bottom: 14px !important; }
+body.ec-app-body .eccl-page.eccl-v26.ec-e01-page[data-ec-redesign="companies"] .eccl-filters { gap: 10px !important; }
+body.ec-app-body .eccl-page.eccl-v26.ec-e01-page[data-ec-redesign="companies"] .rd02-result-label { display: inline-block; margin-left: 8px; padding: 3px 8px; background: var(--rd01-mint) !important; color: var(--rd01-teal-text) !important; font-size: 11px; font-weight: 700; border-radius: 5px; vertical-align: middle; }
+body.ec-app-body .eccl-page.eccl-v26.ec-e01-page[data-ec-redesign="companies"] .ec-e01-table :is(th,td) { padding: 10px 13px !important; border-bottom-color: var(--rd01-line) !important; }
+body.ec-app-body .eccl-page.eccl-v26.ec-e01-page[data-ec-redesign="companies"] .ec-e01-table th { color: var(--rd01-muted) !important; background: var(--rd01-bg) !important; }
+body.ec-app-body .eccl-page.eccl-v26.ec-e01-page[data-ec-redesign="companies"] .ec-e01-table td { background: var(--rd01-surface) !important; color: var(--rd01-ink) !important; }
+body.ec-app-body .eccl-page.eccl-v26.ec-e01-page[data-ec-redesign="companies"] .ec-e01-table :is(.eccl-company-name,.eccl-cnpj,.eccl-cnae-code) { color: var(--rd01-ink) !important; }
+body.ec-app-body .eccl-page.eccl-v26.ec-e01-page[data-ec-redesign="companies"] .ec-e01-table :is(.eccl-units,.eccl-subtext,.ec-e01-cnae-label,.ec-e01-origin) { color: var(--rd01-muted) !important; }
+/* Desktop only: preserve responsive table/cards in the original mobile layout. */
+@media (min-width: 1200px) {
+    body.ec-app-body .eccl-page.eccl-v26.ec-e01-page[data-ec-redesign="companies"] .eccl-filters { grid-template-columns: minmax(0,2fr) minmax(0,.8fr) minmax(0,1.1fr) minmax(0,1.1fr) !important; }
+    body.ec-app-body .eccl-page.eccl-v26.ec-e01-page[data-ec-redesign="companies"] .eccl-field { min-width: 0; }
+    body.ec-app-body .eccl-page.eccl-v26.ec-e01-page[data-ec-redesign="companies"] .ec-e01-results .ec-e01-table { min-width: 1080px !important; table-layout: fixed !important; border-collapse: separate !important; border-spacing: 0; }
+    body.ec-app-body .eccl-page.eccl-v26.ec-e01-page[data-ec-redesign="companies"] .ec-e01-table :is(th,td):first-child:not([colspan]) { width: 260px !important; min-width: 260px !important; max-width: 260px !important; position: sticky; left: 0; z-index: 2; overflow-wrap: anywhere; }
+    body.ec-app-body .eccl-page.eccl-v26.ec-e01-page[data-ec-redesign="companies"] .ec-e01-table :is(th,td):nth-child(2) { width: 178px !important; min-width: 178px !important; max-width: 178px !important; position: sticky; left: 260px; z-index: 2; box-shadow: 1px 0 var(--rd01-line); }
+    body.ec-app-body .eccl-page.eccl-v26.ec-e01-page[data-ec-redesign="companies"] .ec-e01-table th:nth-child(n+3) { width: auto !important; }
+    body.ec-app-body .eccl-page.eccl-v26.ec-e01-page[data-ec-redesign="companies"] .ec-e01-table th:is(:first-child,:nth-child(2)) { z-index: 3; }
+}
+/* Company form: existing groups presented as three readable steps; not a wizard. */
+body.ec-app-body [data-ec-redesign="company-create"] .rd02-required-note { color: var(--rd01-muted) !important; font-size: 12px; margin: 6px 0 0; }
+body.ec-app-body [data-ec-redesign="company-create"] .rd02-required-note strong { color: var(--rd01-danger) !important; }
+body.ec-app-body [data-ec-redesign="company-create"] .ecnc-card { padding: 16px 18px !important; border-radius: var(--rd01-radius) !important; }
+body.ec-app-body [data-ec-redesign="company-create"] .ecnc-grid { gap: 13px 16px !important; }
+body.ec-app-body [data-ec-redesign="company-create"] .rd02-step { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 28px; margin-right: 7px; border-radius: 6px; font-size: 12px; background: var(--rd01-mint) !important; color: var(--rd01-teal-text) !important; }
+body.ec-app-body [data-ec-redesign="company-create"] .ecnc-card h2 { margin-bottom: 12px !important; }
+@media (min-width: 1150px) { body.ec-app-body [data-ec-redesign="company-create"] .ecnc-aside { position: sticky; top: var(--rd02-sticky-top); align-self: start; } }
+/* Dossier — commercial context is before scorecards in actual document order. */
+body.ec-app-body [data-ec-redesign="dossier"] .rd02-commercial-context { display: grid !important; grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); gap: 10px 14px; margin-bottom: 14px; }
+body.ec-app-body [data-ec-redesign="dossier"] .rd02-commercial-context > h2 { grid-column: 1/-1; margin: 0 !important; }
+body.ec-app-body [data-ec-redesign="dossier"] .rd02-commercial-context > .e53-panel { padding: 13px 16px !important; min-height: 0 !important; margin: 0 !important; border-radius: var(--rd01-radius) !important; }
+body.ec-app-body [data-ec-redesign="dossier"] .rd02-commercial-context .e53-next-action { border-left: 3px solid var(--rd01-teal) !important; gap: 5px !important; }
+body.ec-app-body [data-ec-redesign="dossier"] .rd02-commercial-context .e53-next-action:has(.e53-chip--amber) { border-left-color: var(--rd01-warning) !important; }
+body.ec-app-body [data-ec-redesign="dossier"] .rd02-commercial-context .e53-next-action :is(h3,p) { margin: 0 !important; overflow-wrap: anywhere; }
+body.ec-app-body [data-ec-redesign="dossier"] .rd02-commercial-context .e53-context dl { margin: 7px 0 0 !important; }
+body.ec-app-body [data-ec-redesign="dossier"] .rd02-summary-wide { grid-template-columns: minmax(0,1fr) !important; gap: 12px !important; }
+body.ec-app-body [data-ec-redesign="dossier"] .e53-metric { min-height: 90px !important; padding: 13px 15px !important; }
+body.ec-app-body [data-ec-redesign="dossier"] .e53-metric > strong { font-size: clamp(20px,2vw,25px) !important; }
+body.ec-app-body [data-ec-redesign="dossier"] .e53-metrics { margin-bottom: 15px !important; }
+body.ec-app-body [data-ec-redesign="dossier"] .e53-tabs { position: sticky; top: var(--rd02-sticky-top); z-index: 7; padding: 7px 8px; border: 1px solid var(--rd01-line) !important; background: var(--rd01-surface) !important; border-radius: var(--rd01-radius); }
+body.ec-app-body [data-ec-redesign="dossier"] .e53-table :is(td,th) { padding: 9px 12px !important; }
+body.ec-app-body [data-ec-redesign="dossier"] :is(.rd02-unit-kind,.rd02-reference-unit) { display: inline-block; margin: 0 5px 4px 0; padding: 3px 7px; border-radius: 5px; background: var(--rd01-bg) !important; color: var(--rd01-muted) !important; font-size: 11px; font-weight: 700; }
+body.ec-app-body [data-ec-redesign="dossier"] :is(.rd02-unit-matrix,.rd02-reference-unit) { color: var(--rd01-teal-text) !important; background: var(--rd01-mint) !important; }
+body.ec-app-body [data-ec-redesign="dossier"] .rd02-selected-unit td { background: var(--rd01-mint) !important; }
+body.ec-app-body [data-ec-redesign="dossier"] .e53-table td:has(.rd02-unit-kind) .e53-table-link { display: block; text-align: left; }
+body.ec-app-body [data-ec-redesign="dossier"] .rd02-cnae-main { border-left: 3px solid var(--rd01-teal) !important; }
+body.ec-app-body [data-ec-redesign="dossier"] .rd02-cnae-heading { display:flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 6px; }
+body.ec-app-body [data-ec-redesign="dossier"] .rd02-local-search { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--rd01-muted) !important; }
+body.ec-app-body [data-ec-redesign="dossier"] .rd02-local-search input { width: min(230px,100%); padding: 8px 10px; min-height: 34px; background: var(--rd01-surface) !important; color: var(--rd01-ink) !important; border: 1px solid var(--rd01-line) !important; border-radius: 7px; }
+body.ec-app-body [data-ec-redesign="dossier"] .rd02-help { font-size: 12px; color: var(--rd01-muted) !important; margin: 0 0 10px; }
+/* Prospecting — retain all selectors and confirmation rules; local display of criteria. */
+body.ec-app-body [data-ec-redesign="prospecting"] .prv63-form { gap: var(--rd02-gap) !important; }
+body.ec-app-body [data-ec-redesign="prospecting"] .prv63-config-card { padding: 15px 18px !important; border-radius: var(--rd01-radius) !important; min-width: 0; }
+body.ec-app-body [data-ec-redesign="prospecting"] .rd02-selected-criteria { display: flex; flex-wrap: wrap; gap: 6px; margin: 9px 0 5px; }
+body.ec-app-body [data-ec-redesign="prospecting"] .rd02-criterion { display: inline-flex; align-items: center; gap: 8px; padding: 5px 9px; min-height: 28px; border: 1px solid var(--rd01-line) !important; background: var(--rd01-mint) !important; color: var(--rd01-teal-text) !important; font-size: 12px; font-weight: 650; border-radius: 6px; cursor: pointer; }
+body.ec-app-body [data-ec-redesign="prospecting"] .rd02-criterion span { font-size: 16px; line-height: 1; color: var(--rd01-teal-text) !important; }
+body.ec-app-body [data-ec-redesign="prospecting"] .rd02-criterion:hover:not(:disabled) { border-color: var(--rd01-teal-text) !important; }
+body.ec-app-body [data-ec-redesign="prospecting"] .rd02-criterion:disabled { cursor: wait; opacity: .7; }
+body.ec-app-body :is([data-ec-redesign="prospecting"],[data-ec-redesign="prospecting-run"]) .prv63-metric { min-height: 90px !important; padding: 12px 15px !important; }
+body.ec-app-body :is([data-ec-redesign="prospecting"],[data-ec-redesign="prospecting-run"]) .prv63-table :is(th,td) { padding: 9px 12px !important; }
+body.ec-app-body [data-ec-redesign="prospecting-run"] .rd02-run-identity { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; margin-top: 7px; }
+body.ec-app-body [data-ec-redesign="prospecting-run"] .rd02-run-identity > * { font-size: 12px; background: var(--rd01-bg) !important; color: var(--rd01-muted) !important; border: 1px solid var(--rd01-line); border-radius: 6px; padding: 4px 8px; }
+body.ec-app-body [data-ec-redesign="prospecting-run"] .rd02-run-identity code { user-select: all; }
+/* Imports: compact entry, separate history, summary next to the lot heading. */
+body.ec-app-body [data-ec-redesign="imports"] .im65-content { gap: var(--rd02-gap) !important; }
+body.ec-app-body [data-ec-redesign="imports"] .rd02-import-entry { display: grid; grid-template-columns: minmax(0,1.7fr) minmax(0,1fr); gap: 14px; align-items: start; }
+body.ec-app-body [data-ec-redesign="imports"] .rd02-import-entry > * { min-width: 0; }
+body.ec-app-body [data-ec-redesign="imports"] .rd02-import-guide { display: grid; gap: 10px; }
+body.ec-app-body [data-ec-redesign="imports"] .rd02-import-guide .im65-note { margin: 0 !important; padding: 13px 14px !important; }
+body.ec-app-body [data-ec-redesign="imports"] .rd02-input-format { display:flex; flex-wrap: wrap; align-items:center; gap: 7px; font-size: 12px; color: var(--rd01-muted) !important; margin: 6px 0 8px; }
+body.ec-app-body [data-ec-redesign="imports"] .rd02-input-format code { background: var(--rd01-mint) !important; color: var(--rd01-teal-text) !important; padding: 3px 6px; border-radius: 5px; }
+body.ec-app-body [data-ec-redesign="imports"] .im65-kpi { min-height: 92px !important; padding: 12px 14px !important; }
+body.ec-app-body [data-ec-redesign="imports"] .im65-table :is(th,td) { padding: 9px 12px !important; }
+body.ec-app-body [data-ec-redesign="imports"] .rd02-failed-count { padding: 2px 6px; border-radius: 5px; background: var(--rd01-danger-bg) !important; color: var(--rd01-danger) !important; font-size: 11px; font-weight: 700; }
+@media (max-width: 950px) {
+    body.ec-app-body [data-ec-redesign="imports"] .rd02-import-entry, body.ec-app-body [data-ec-redesign="dossier"] .rd02-commercial-context { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 640px) {
+    body.ec-app-body [data-ec-redesign="dossier"] .e53-tabs { top: var(--rd02-sticky-top); }
+    body.ec-app-body [data-ec-redesign="dossier"] .rd02-local-search { flex-wrap: wrap; max-width: 100%; }
+    body.ec-app-body .eccl-page.eccl-v26.ec-e01-page[data-ec-redesign="companies"] .rd02-result-label { margin: 5px 0 0; display: table; }
+}

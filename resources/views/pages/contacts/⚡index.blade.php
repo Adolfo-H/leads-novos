@@ -5,8 +5,11 @@ use App\Models\CommercialContact;
 use App\Models\ContactPhoneVerification;
 use App\Models\HubSpotImportRun;
 use App\Services\Campaigns\CampaignAudience;
+use App\Services\Campaigns\CampaignContactsSelection;
+use App\Services\Campaigns\CampaignRecipientCapacity;
 use App\Services\Contacts\ContactDirectory;
 use App\Services\Contacts\ContactPeopleDirectory;
+use App\Services\Contacts\ContactWhatsappStatusBridge;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -328,7 +331,7 @@ new class extends Component
             'phone_2' => 'mobile_phone',
             default => $field,
         };
-        app(\App\Services\Contacts\ContactWhatsappStatusBridge::class)->change(
+        app(ContactWhatsappStatusBridge::class)->change(
             auth()->user(), (string) $source['source_key'], $digits, $indexField, $status,
         );
         app(ContactPeopleDirectory::class)->clearCachedTotals();
@@ -470,7 +473,7 @@ new class extends Component
 
     private function syncCampaignTransferSelection(): void
     {
-        $limit = \App\Services\Campaigns\CampaignRecipientCapacity::limit();
+        $limit = CampaignRecipientCapacity::limit();
         if (count($this->checkedContactKeys) > $limit) {
             throw ValidationException::withMessages([
                 'recipients' => 'A seleção excede o limite de '.$limit.' contatos por campanha.',
@@ -607,7 +610,7 @@ new class extends Component
             'phone_2' => 'mobile_phone',
             default => $field,
         };
-        app(\App\Services\Contacts\ContactWhatsappStatusBridge::class)->change(
+        app(ContactWhatsappStatusBridge::class)->change(
             auth()->user(), (string) $source['source_key'], $digits, $indexField, $status,
         );
         app(ContactPeopleDirectory::class)->clearCachedTotals();
@@ -624,13 +627,13 @@ new class extends Component
 
             return;
         }
-        $limit = \App\Services\Campaigns\CampaignRecipientCapacity::limit();
+        $limit = CampaignRecipientCapacity::limit();
         if (count($keys) > $limit) {
             $this->addError('recipients', 'A seleção excede o limite por campanha.');
 
             return;
         }
-        app(\App\Services\Campaigns\CampaignContactsSelection::class)->remember($keys, $this->checkedContactEmails);
+        app(CampaignContactsSelection::class)->remember($keys, $this->checkedContactEmails);
         // Navegação completa: evita reusar estado Livewire de outra campanha.
         $this->redirect(route('campaigns.index'), navigate: false);
     }
@@ -738,7 +741,7 @@ new class extends Component
     ];
 @endphp
 
-<div class="ecc-page ecc3-page ecc66-page" data-test="contacts-module" data-ec-contacts-figma="C01-C05-V66" data-ec-contacts-v661="fixes" data-ec-contacts-v662="no-receita-panel-copy"
+<div class="ecc-page ecc3-page ecc66-page" data-ec-redesign="contacts" data-test="contacts-module" data-ec-contacts-figma="C01-C05-V66" data-ec-contacts-v661="fixes" data-ec-contacts-v662="no-receita-panel-copy"
      data-test-ux="contacts-ux-v2" data-contacts-design="v3-reference"
      wire:init="loadTotals"
      x-data="{ inspectorTab: 'overview', mobileFilters: false, showHelp: false, filterKeyword: '' }"
@@ -930,6 +933,28 @@ new class extends Component
                     <label><span>Contato, empresa, cargo, CNPJ ou e-mail</span>
                         <input type="search" name="q" value="{{ $searchTerm }}" wire:model.live.debounce.350ms="searchTerm" placeholder="Buscar contato, empresa ou CNPJ..." autocomplete="off">
                     </label>
+                    <label><span>WhatsApp</span>
+                        <select name="wa" wire:model.live="whatsappFilter" aria-label="Filtrar WhatsApp">
+                            <option value="all"@if($whatsappFilter === 'all') selected @endif>Todos</option><option value="identified"@if($whatsappFilter === 'identified') selected @endif>Com WhatsApp (robô ou manual)</option><option value="yes"@if($whatsappFilter === 'yes') selected @endif>Confirmação manual</option>
+                            <option value="no"@if($whatsappFilter === 'no') selected @endif>Não possui</option><option value="unknown"@if($whatsappFilter === 'unknown') selected @endif>Não verificado</option>
+                        </select>
+                    </label>
+                    <div class="ec-native-contacts-actions">
+                        <button type="submit" class="ecc3-button ecc3-button-primary">Aplicar filtros</button>
+                        <a class="ecc3-button" href="{{ route('contacts.index') }}">Limpar</a>
+                    </div>
+                    <details class="rd01-contact-advanced">
+                        <summary>Mais filtros
+                            @if ($peopleOrigin !== 'all' || $segment !== 'all' || $contactsSort !== 'recent' || $contactsPerPage !== 12)
+                                <span class="rd01-filter-active">{{ implode(' · ', array_filter([
+                                    $peopleOrigin !== 'all' ? 'Fonte' : null,
+                                    $segment !== 'all' ? 'Situação' : null,
+                                    $contactsSort !== 'recent' ? 'Ordenação' : null,
+                                    $contactsPerPage !== 12 ? 'Por página' : null,
+                                ])) }} · em uso</span>
+                            @endif
+                        </summary>
+                        <div class="rd01-contact-advanced-grid">
                     <label><span>Fonte</span>
                         <select name="fonte" wire:model.live="peopleOrigin" aria-label="Filtrar por origem">
                             <option value="all"@if($peopleOrigin === 'all') selected @endif>Todas</option><option value="hubspot"@if($peopleOrigin === 'hubspot') selected @endif>HubSpot</option>
@@ -943,12 +968,6 @@ new class extends Component
                             <option value="clients"@if($segment === 'clients') selected @endif>Clientes</option><option value="deals"@if($segment === 'deals') selected @endif>Com negócios</option>
                         </select>
                     </label>
-                    <label><span>WhatsApp</span>
-                        <select name="wa" wire:model.live="whatsappFilter" aria-label="Filtrar WhatsApp">
-                            <option value="all"@if($whatsappFilter === 'all') selected @endif>Todos</option><option value="identified"@if($whatsappFilter === 'identified') selected @endif>Com WhatsApp (robô ou manual)</option><option value="yes"@if($whatsappFilter === 'yes') selected @endif>Confirmação manual</option>
-                            <option value="no"@if($whatsappFilter === 'no') selected @endif>Não possui</option><option value="unknown"@if($whatsappFilter === 'unknown') selected @endif>Não verificado</option>
-                        </select>
-                    </label>
                     <label><span>Ordenação</span>
                         <select name="ordem" wire:model.live="contactsSort" aria-label="Ordenar contatos">
                             <option value="recent"@if($contactsSort === 'recent') selected @endif>Mais recentes</option><option value="name"@if($contactsSort === 'name') selected @endif>Nome A–Z</option>
@@ -956,13 +975,11 @@ new class extends Component
                     </label>
                     <label><span>Por página</span>
                         <select name="porPagina" wire:model.live="contactsPerPage" aria-label="Contatos por página">
-                            <option value="12"@if($contactsPerPage === '12') selected @endif>12</option><option value="25"@if($contactsPerPage === '25') selected @endif>25</option><option value="50"@if($contactsPerPage === '50') selected @endif>50</option>
+                            <option value="12"@if($contactsPerPage === 12) selected @endif>12</option><option value="25"@if($contactsPerPage === 25) selected @endif>25</option><option value="50"@if($contactsPerPage === 50) selected @endif>50</option>
                         </select>
                     </label>
-                    <div class="ec-native-contacts-actions">
-                        <button type="submit" class="ecc3-button ecc3-button-primary">Aplicar filtros</button>
-                        <a class="ecc3-button" href="{{ route('contacts.index') }}">Limpar</a>
-                    </div>
+                        </div>
+                    </details>
                 </form>
             </section>
 

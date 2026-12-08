@@ -175,29 +175,26 @@ new class extends Component
                             $establishmentQuery
                                 ->when(
                                     $this->state !== '',
-                                    fn ($query) =>
-                                        $query->where(
-                                            'state',
-                                            $this->state
-                                        )
+                                    fn ($query) => $query->where(
+                                        'state',
+                                        $this->state
+                                    )
                                 )
 
                                 ->when(
                                     $this->type !== '',
-                                    fn ($query) =>
-                                        $query->where(
-                                            'type',
-                                            $this->type
-                                        )
+                                    fn ($query) => $query->where(
+                                        'type',
+                                        $this->type
+                                    )
                                 )
 
                                 ->when(
                                     $this->status !== '',
-                                    fn ($query) =>
-                                        $query->where(
-                                            'registration_status',
-                                            $this->status
-                                        )
+                                    fn ($query) => $query->where(
+                                        'registration_status',
+                                        $this->status
+                                    )
                                 );
                         }
                     );
@@ -240,7 +237,7 @@ new class extends Component
 ?>
 
 {{-- EMPRESAS_FIGMA_V64_E01: apenas apresentação; os filtros e a consulta seguem no componente Volt original. --}}
-<div class="eccl-page eccl-v26 ec-e01-page" data-ec-companies-figma="E01-V64">
+<div class="eccl-page eccl-v26 ec-e01-page" data-ec-companies-figma="E01-V64" data-ec-redesign="companies">
     @php
         $records = $this->companies;
         $ufs = $this->states;
@@ -273,6 +270,7 @@ new class extends Component
         <div class="eccl-success" role="status">{{ session('success') }}</div>
     @endif
 
+    <p class="rd02-section-label">Base completa <span>· totais independentes dos filtros</span></p>
     <section class="ec-e01-stats" aria-label="Indicadores da base empresarial">
         <article class="ec-e01-stat"><span>Empresas locais</span><strong>{{ $number($companiesTotal) }}</strong></article>
         <article class="ec-e01-stat"><span>Estabelecimentos</span><strong>{{ $number($establishmentsTotal) }}</strong></article>
@@ -341,7 +339,7 @@ new class extends Component
 
     <section class="eccl-v26-results-panel ec-e01-results" aria-label="Empresas cadastradas">
         <div class="eccl-results-head ec-e01-results-head">
-            <h2>Empresas cadastradas</h2>
+            <h2>Empresas cadastradas <span class="rd02-result-label">{{ $hasFilters ? 'Resultados filtrados' : 'Todos os registros' }}</span></h2>
             <div class="eccl-results-meta" role="status" aria-live="polite">
                 <span class="eccl-loading" wire:loading.delay>Atualizando...</span>
                 <strong>{{ $number($records->total()) }}</strong> {{ $records->total() === 1 ? 'empresa' : 'empresas' }}
@@ -350,7 +348,7 @@ new class extends Component
         <p class="eccl-context ec-e01-visually-hidden" id="eccl-reference-note">
             Uma linha por empresa. Os filtros consideram estabelecimentos vinculados e os dados são da matriz ou estabelecimento de referência.
         </p>
-        <div class="eccl-table-scroll ec-e01-table-scroll" wire:loading.class="eccl-updating">
+        <div class="eccl-table-scroll ec-e01-table-scroll" tabindex="0" role="region" aria-label="Tabela de empresas com rolagem horizontal" wire:loading.class="eccl-updating">
             <table class="eccl-table ec-e01-table" aria-describedby="eccl-reference-note">
                 <caption class="eccl-sr">Empresas e unidades cadastradas</caption>
                 <thead>

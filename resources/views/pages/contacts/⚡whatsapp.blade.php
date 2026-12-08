@@ -2,10 +2,22 @@
 
 use App\Models\User;
 use App\Services\Contacts\BrazilPhoneNumber;
+use App\Services\Contacts\WhatsappBusinessGroupDirectory;
+use App\Services\Contacts\WhatsappCompanyPhoneApproval;
+use App\Services\Contacts\WhatsappCompanyQuickResearch;
+use App\Services\Contacts\WhatsappCompanyWebResearch;
+use App\Services\Contacts\WhatsappExternalCompanyDiscovery;
+use App\Services\Contacts\WhatsappInlinePhoneCorrection;
 use App\Services\Contacts\WhatsappPhoneRegistry;
+use App\Services\Contacts\WhatsappPublicSiteResearch;
+use App\Services\Contacts\WhatsappWebControlPanel;
+use App\Services\Contacts\WhatsappWebDailyCoordinator;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -31,28 +43,42 @@ new class extends Component
     public string $publicFilter = 'all'; // EC_WA_PUBLIC_SITES_V10
 
     public int $webBatchLimit = 5;
+
     public int $publicBatchSites = 5;
+
     // EC_WA_SIMPLE_SEARCH_V88: pesquisa pública em um clique, sem abrir snapshot do CRM.
     // EC_WA_REVIEW_APPROVE_V89: seleção consciente, nunca confirmação automática.
     public array $publicSelectedPhonesV89 = [];
+
     public string $publicSaveTargetV89 = '';
+
     public string $publicApprovalNoteV89 = '';
+
     public bool $publicApprovalConfirmedV89 = false;
 
     public string $publicQuickNameV88 = '';
+
     public ?string $publicQuickSearchKeyV88 = null;
 
     public string $publicCompanyQuery = '';
+
     public ?int $publicCompanyId = null; // EC_WA_PUBLIC_COMPANY_V11
+
     public ?string $publicBusinessKeyV85 = null; // Pesquisa comercial ampliada, sem inferir vínculos.
+
     public int $publicDailySites = 5;
+
     public bool $publicDailyEnabled = false;
 
     // EC_WA_UNIFIED_V7: preferências editáveis apenas pelo gestor.
     public int $webDailyLimit = 10;
+
     public string $webScanScope = 'all';
+
     public string $webDailyTime = '09:00';
+
     public string $webDailyEndTime = '18:00'; // EC_WA_200_DUAS_CONTAS_V9
+
     public bool $webDailyEnabled = false;
 
     public int $page = 1;
@@ -70,10 +96,10 @@ new class extends Component
 
     public function mount(): void
     {
-        $publicSettings = app(\App\Services\Contacts\WhatsappPublicSiteResearch::class)->settings();
+        $publicSettings = app(WhatsappPublicSiteResearch::class)->settings();
         $this->publicDailySites = (int) $publicSettings->sites_per_day;
         $this->publicDailyEnabled = (bool) $publicSettings->auto_enabled;
-        $settings = app(\App\Services\Contacts\WhatsappWebDailyCoordinator::class)->settings();
+        $settings = app(WhatsappWebDailyCoordinator::class)->settings();
         $this->webDailyLimit = (int) $settings->daily_limit;
         $this->webScanScope = (string) $settings->scan_scope;
         $this->webDailyTime = (string) $settings->start_time;
@@ -98,10 +124,9 @@ new class extends Component
         $companySearch = request()->query('wa_empresa');
         if (is_string($companySearch) && mb_strlen(trim($companySearch)) >= 3 && mb_strlen($companySearch) <= 150) {
             $this->publicQuickNameV88 = trim($companySearch);
-            $this->publicQuickSearchKeyV88 = app(\App\Services\Contacts\WhatsappCompanyQuickResearch::class)->keyFor($this->publicQuickNameV88);
+            $this->publicQuickSearchKeyV88 = app(WhatsappCompanyQuickResearch::class)->keyFor($this->publicQuickNameV88);
         }
     }
-
 
     // EC_WA_PAIR_V13_1: gestor solicita conexão; o Ubuntu processa o pedido.
     public function requestWebPairing(int $session, bool $reset = false): void
@@ -109,30 +134,32 @@ new class extends Component
         abort_unless(auth()->user()?->isCommercialManager(), 403);
         if (! in_array($session, [1, 2], true)) {
             $this->addError('wa_pair', 'Selecione a conta 1 ou 2.');
+
             return;
         }
         // EC_WA_CONNECTOR_GUARD_V83: o botao da UI fica indisponivel offline.
         // EC_WA_PAIR_COMPAT_V83_1: preservar o protocolo V13.1 para chamadas
         // Livewire autorizadas e testes. O pedido expira sozinho; o QR so e
         // gerado quando houver um conector Ubuntu realmente conectado.
-        $busy = \Illuminate\Support\Facades\DB::table('whatsapp_web_scan_batches')
+        $busy = DB::table('whatsapp_web_scan_batches')
             ->where('session', $session)->whereIn('status', ['queued', 'running'])->exists();
         if ($busy) {
             $this->addError('wa_pair', 'Há um lote pendente nesta conta. Aguarde ou interrompa antes de reconectar.');
+
             return;
         }
         $base = 'prospector:wa:pair:v13_1:';
-        \Illuminate\Support\Facades\Cache::put($base.'request:'.$session, [
-            'token' => \Illuminate\Support\Str::random(40),
+        Cache::put($base.'request:'.$session, [
+            'token' => Str::random(40),
             'reset' => $reset,
             'actor_id' => auth()->id(),
             'requested_at' => now('UTC')->toIso8601String(),
         ], now()->addSeconds(125));
-        \Illuminate\Support\Facades\Cache::forget($base.'qr:'.$session);
-        \Illuminate\Support\Facades\Cache::put($base.'state:'.$session, [
+        Cache::forget($base.'qr:'.$session);
+        Cache::put($base.'state:'.$session, [
             'state' => 'requested', 'at' => now('UTC')->toIso8601String(),
         ], now()->addMinutes(3));
-        $beat = \Illuminate\Support\Facades\Cache::get($base.'connector:heartbeat');
+        $beat = Cache::get($base.'connector:heartbeat');
         $alive = is_string($beat) && strtotime($beat) !== false
             && strtotime($beat) > time() - 60;
         unset($this->webAgents);
@@ -146,19 +173,49 @@ new class extends Component
         abort_unless(auth()->user() instanceof User && auth()->user()->isCommercialManager(), 403);
     }
 
-    public function updatedSearch(): void { $this->resetList(); }
-    public function updatedKind(): void { $this->resetList(); }
-    public function updatedStatus(): void { $this->resetList(); }
-    public function updatedOrigin(): void { $this->resetList(); }
-    public function updatedPageSize(): void
+    public function updatedSearch(): void
     {
-        if (! in_array($this->pageSize, [20, 50, 100], true)) { $this->pageSize = 50; }
         $this->resetList();
     }
-    public function updatedWebFilter(): void { $this->resetList(); }
-    public function updatedPublicFilter(): void { $this->resetList(); }
-    public function updatedWebBatchLimit(): void {
-        if (! in_array($this->webBatchLimit, [3, 5, 10], true)) { $this->webBatchLimit = 5; }
+
+    public function updatedKind(): void
+    {
+        $this->resetList();
+    }
+
+    public function updatedStatus(): void
+    {
+        $this->resetList();
+    }
+
+    public function updatedOrigin(): void
+    {
+        $this->resetList();
+    }
+
+    public function updatedPageSize(): void
+    {
+        if (! in_array($this->pageSize, [20, 50, 100], true)) {
+            $this->pageSize = 50;
+        }
+        $this->resetList();
+    }
+
+    public function updatedWebFilter(): void
+    {
+        $this->resetList();
+    }
+
+    public function updatedPublicFilter(): void
+    {
+        $this->resetList();
+    }
+
+    public function updatedWebBatchLimit(): void
+    {
+        if (! in_array($this->webBatchLimit, [3, 5, 10], true)) {
+            $this->webBatchLimit = 5;
+        }
     }
 
     private function resetList(): void
@@ -241,7 +298,7 @@ new class extends Component
         $actor = auth()->user();
         abort_unless($actor instanceof User && $actor->isCommercialManager(), 403);
 
-        $moved = app(\App\Services\Contacts\WhatsappInlinePhoneCorrection::class)
+        $moved = app(WhatsappInlinePhoneCorrection::class)
             ->correct($actor, (int) $selected->id, $this->inlineCorrectedPhone, $this->inlineCorrectionNote);
         $this->selectedId = null;
         $this->inlineCorrectedPhone = '';
@@ -258,7 +315,7 @@ new class extends Component
         $actor = auth()->user();
         abort_unless($actor instanceof User && $actor->isCommercialManager(), 403);
 
-        app(\App\Services\Contacts\WhatsappInlinePhoneCorrection::class)
+        app(WhatsappInlinePhoneCorrection::class)
             ->invalid($actor, (int) $selected->id, $this->inlineCorrectionNote);
         $this->selectedId = null;
         $this->inlineCorrectedPhone = '';
@@ -361,7 +418,7 @@ new class extends Component
     // EC_WA_UNIFIED_V7: um comando para as duas sessões, com limite por dia.
     public function requestWebBoth(): void
     {
-        $queued = app(\App\Services\Contacts\WhatsappWebDailyCoordinator::class)
+        $queued = app(WhatsappWebDailyCoordinator::class)
             ->startBoth(auth()->user(), in_array($this->webBatchLimit, [3, 5, 10], true) ? $this->webBatchLimit : 5, $this->webScanScope);
         unset($this->webMetrics, $this->webAgents, $this->webRecent, $this->webDaily);
         session()->flash('wa_web_v7_message', count($queued).' conta(s) receberam um lote. Os resultados entram automaticamente em Contatos.');
@@ -369,7 +426,7 @@ new class extends Component
 
     public function saveWebDailyPlan(): void
     {
-        app(\App\Services\Contacts\WhatsappWebDailyCoordinator::class)->save(
+        app(WhatsappWebDailyCoordinator::class)->save(
             auth()->user(), (int) $this->webDailyLimit, (string) $this->webDailyTime, (bool) $this->webDailyEnabled, $this->webScanScope, $this->webDailyEndTime,
         );
         unset($this->webDaily);
@@ -381,8 +438,9 @@ new class extends Component
     #[Computed]
     public function webDaily(): array
     {
-        $coordinator = app(\App\Services\Contacts\WhatsappWebDailyCoordinator::class);
+        $coordinator = app(WhatsappWebDailyCoordinator::class);
         $settings = $coordinator->settings();
+
         return ['settings' => $settings, 'budget' => $coordinator->budget($settings)];
     }
 
@@ -390,14 +448,14 @@ new class extends Component
     public function requestWebBatch(int $session): void
     {
         $limit = in_array($this->webBatchLimit, [3, 5, 10], true) ? $this->webBatchLimit : 5;
-        app(\App\Services\Contacts\WhatsappWebControlPanel::class)->request(auth()->user(), $session, $limit, $this->webScanScope);
+        app(WhatsappWebControlPanel::class)->request(auth()->user(), $session, $limit, $this->webScanScope);
         unset($this->webAgents, $this->webMetrics);
         session()->flash('wa_web_v6_message', 'Lote colocado na fila do WhatsApp '.$session.'. O agente conectado iniciará a consulta.');
     }
 
     public function cancelWebBatch(int $id): void
     {
-        app(\App\Services\Contacts\WhatsappWebControlPanel::class)->cancel(auth()->user(), $id);
+        app(WhatsappWebControlPanel::class)->cancel(auth()->user(), $id);
         unset($this->webAgents);
         session()->flash('wa_web_v6_message', 'Parada solicitada. O agente terminará a consulta atual sem iniciar a próxima.');
     }
@@ -432,25 +490,25 @@ new class extends Component
     #[Computed]
     public function webMetrics(): array
     {
-        return app(\App\Services\Contacts\WhatsappWebControlPanel::class)->metrics();
+        return app(WhatsappWebControlPanel::class)->metrics();
     }
 
     #[Computed]
-    public function webAgents(): \Illuminate\Support\Collection
+    public function webAgents(): Collection
     {
-        return app(\App\Services\Contacts\WhatsappWebControlPanel::class)->agents();
+        return app(WhatsappWebControlPanel::class)->agents();
     }
 
     #[Computed]
-    public function webRecent(): \Illuminate\Support\Collection
+    public function webRecent(): Collection
     {
-        return app(\App\Services\Contacts\WhatsappWebControlPanel::class)->latest();
+        return app(WhatsappWebControlPanel::class)->latest();
     }
 
     // EC_WA_PUBLIC_SITES_V10: leitura pública independente da integração WhatsApp Web.
     public function startPublicSites(): void
     {
-        $id = app(\App\Services\Contacts\WhatsappPublicSiteResearch::class)
+        $id = app(WhatsappPublicSiteResearch::class)
             ->queueRun(auth()->user(), $this->publicBatchSites);
         unset($this->publicSiteMetrics, $this->publicSiteRun, $this->publicSiteRecent);
         session()->flash('wa_public_success', 'Pesquisa #'.$id.' entrou na fila. Acompanhe o resultado nesta tela.');
@@ -458,7 +516,7 @@ new class extends Component
 
     public function savePublicSitesSchedule(): void
     {
-        app(\App\Services\Contacts\WhatsappPublicSiteResearch::class)
+        app(WhatsappPublicSiteResearch::class)
             ->saveSettings(auth()->user(), $this->publicDailyEnabled, $this->publicDailySites);
         session()->flash('wa_public_success', $this->publicDailyEnabled
             ? 'Pesquisa diária de sites públicos ativada para dias úteis às 07h10.'
@@ -467,7 +525,7 @@ new class extends Component
 
     public function updatedPublicBatchSites(): void
     {
-        if (! in_array($this->publicBatchSites, [3,5,10,20], true)) {
+        if (! in_array($this->publicBatchSites, [3, 5, 10, 20], true)) {
             $this->publicBatchSites = 5;
         }
     }
@@ -486,8 +544,11 @@ new class extends Component
                 });
             })->first(['n.id', 'n.e164']);
         abort_unless($phone !== null, 404);
-        $this->kind = 'all'; $this->status = 'all';
-        $this->origin = 'all'; $this->webFilter = 'all'; $this->publicFilter = 'all';
+        $this->kind = 'all';
+        $this->status = 'all';
+        $this->origin = 'all';
+        $this->webFilter = 'all';
+        $this->publicFilter = 'all';
         $this->search = (string) $phone->e164;
         $this->resetList();
         $this->selectedId = (int) $phone->id;
@@ -498,8 +559,8 @@ new class extends Component
     {
         abort_unless(auth()->user()?->isCommercialManager(), 403);
         try {
-            $business = app(\App\Services\Contacts\WhatsappBusinessGroupDirectory::class)->snapshot($key);
-        } catch (\Throwable $exception) {
+            $business = app(WhatsappBusinessGroupDirectory::class)->snapshot($key);
+        } catch (Throwable $exception) {
             report($exception);
             $this->addError('public_site', 'Falha ao carregar os detalhes. A ocorrência foi registrada no log do Laravel; nenhum vínculo foi alterado.');
 
@@ -537,9 +598,9 @@ new class extends Component
     }
 
     #[Computed]
-    public function businessCandidatesV85(): \Illuminate\Support\Collection
+    public function businessCandidatesV85(): Collection
     {
-        return app(\App\Services\Contacts\WhatsappBusinessGroupDirectory::class)
+        return app(WhatsappBusinessGroupDirectory::class)
             ->search($this->publicCompanyQuery);
     }
 
@@ -550,9 +611,9 @@ new class extends Component
             return null;
         }
         try {
-            return app(\App\Services\Contacts\WhatsappBusinessGroupDirectory::class)
+            return app(WhatsappBusinessGroupDirectory::class)
                 ->snapshot($this->publicBusinessKeyV85);
-        } catch (\Throwable $exception) {
+        } catch (Throwable $exception) {
             report($exception);
             $this->addError('public_site', 'Não foi possível carregar os detalhes desta empresa. Confira o log do Laravel.');
 
@@ -562,7 +623,7 @@ new class extends Component
 
     public function selectPublicCompany(int $companyId): void
     {
-        $snapshot = app(\App\Services\Contacts\WhatsappPublicSiteResearch::class)->companySnapshot($companyId);
+        $snapshot = app(WhatsappPublicSiteResearch::class)->companySnapshot($companyId);
         abort_unless($snapshot !== null, 404);
         $this->publicBusinessKeyV85 = null;
         $this->publicCompanyId = $companyId;
@@ -584,7 +645,7 @@ new class extends Component
     {
         abort_unless(auth()->user()?->isCommercialManager(), 403);
         abort_unless($this->publicCompanyId !== null, 422);
-        $run = app(\App\Services\Contacts\WhatsappExternalCompanyDiscovery::class)
+        $run = app(WhatsappExternalCompanyDiscovery::class)
             ->queue(auth()->user(), (int) $this->publicCompanyId);
         session()->flash('wa_public_success', 'Pesquisa externa na fila #'.$run.'. Atualize a seção para acompanhar.');
     }
@@ -593,7 +654,7 @@ new class extends Component
     {
         abort_unless(auth()->user()?->isCommercialManager(), 403);
         abort_unless($this->publicCompanyId !== null, 422);
-        app(\App\Services\Contacts\WhatsappExternalCompanyDiscovery::class)
+        app(WhatsappExternalCompanyDiscovery::class)
             ->accept(auth()->user(), (int) $this->publicCompanyId, $findingId);
         unset($this->publicSelectedCompany);
         session()->flash('wa_public_success', 'Canal público adicionado à empresa; o número está disponível em Contatos.');
@@ -607,9 +668,9 @@ new class extends Component
         $legacy = $this->publicCompanyId !== null
             ? 'hubspot:'.$this->publicCompanyId : null;
         abort_unless($targetKey === $current || $targetKey === $legacy, 404);
-        $runId = app(\App\Services\Contacts\WhatsappCompanyWebResearch::class)
+        $runId = app(WhatsappCompanyWebResearch::class)
             ->queue(auth()->user(), $targetKey);
-        $status = (string) \Illuminate\Support\Facades\DB::table('whatsapp_company_web_runs_v87')
+        $status = (string) DB::table('whatsapp_company_web_runs_v87')
             ->where('id', $runId)->value('status');
         session()->flash('wa_public_success', $status === 'completed'
             ? 'Pesquisa recente reutilizada. Consulte os resultados abaixo.'
@@ -620,12 +681,13 @@ new class extends Component
     public function selectAllPublicPhonesV89(): void
     {
         abort_unless(auth()->user()?->isCommercialManager(), 403);
-        $research = app(\App\Services\Contacts\WhatsappCompanyQuickResearch::class);
+        $research = app(WhatsappCompanyQuickResearch::class);
         $run = $this->publicQuickSearchKeyV88 !== null
             ? $research->latest($this->publicQuickSearchKeyV88) : null;
         if ($run === null || $run->status !== 'completed'
             || $research->keyFor(trim($this->publicQuickNameV88)) !== $this->publicQuickSearchKeyV88) {
             $this->addError('wa89_selection', 'Pesquise a empresa novamente para selecionar os números.');
+
             return;
         }
         $this->publicSelectedPhonesV89 = $research->findings($run)
@@ -639,17 +701,19 @@ new class extends Component
         $this->resetValidation('wa89_target');
         if (! $this->publicApprovalConfirmedV89) {
             $this->addError('wa89_selection', 'Confira as fontes e marque a confirmação antes de vincular.');
+
             return;
         }
         $key = $this->publicQuickSearchKeyV88;
-        $research = app(\App\Services\Contacts\WhatsappCompanyQuickResearch::class);
+        $research = app(WhatsappCompanyQuickResearch::class);
         $run = $key !== null ? $research->latest($key) : null;
         if ($run === null || $key === null) {
             $this->addError('wa89_selection', 'Não há pesquisa concluída para aprovação.');
+
             return;
         }
         try {
-            $out = app(\App\Services\Contacts\WhatsappCompanyPhoneApproval::class)->approve(
+            $out = app(WhatsappCompanyPhoneApproval::class)->approve(
                 auth()->user(), (string) $this->publicQuickNameV88, $key,
                 (int) $run->id, (string) $this->publicSaveTargetV89,
                 (array) $this->publicSelectedPhonesV89, $this->publicApprovalNoteV89
@@ -658,9 +722,9 @@ new class extends Component
             $this->publicApprovalConfirmedV89 = false;
             session()->flash('wa89_saved', $out['created'].' vínculo(s) novo(s) criado(s); '
                 .$out['already'].' já existia(m). Números e fontes preservados no Prospector.');
-        } catch (\Illuminate\Validation\ValidationException $exception) {
+        } catch (ValidationException $exception) {
             throw $exception;
-        } catch (\Throwable $exception) {
+        } catch (Throwable $exception) {
             report($exception);
             $this->addError('wa89_selection', 'Não foi possível salvar. Nenhum vínculo parcial foi confirmado. Consulte o log.');
         }
@@ -670,7 +734,7 @@ new class extends Component
     {
         abort_unless(auth()->user()?->isCommercialManager(), 403);
         $this->resetValidation('wa88_name');
-        $service = app(\App\Services\Contacts\WhatsappCompanyQuickResearch::class);
+        $service = app(WhatsappCompanyQuickResearch::class);
         try {
             $name = trim($this->publicQuickNameV88);
             $service->start(auth()->user(), $name);
@@ -678,9 +742,9 @@ new class extends Component
             $this->publicSelectedPhonesV89 = [];
             $this->publicSaveTargetV89 = '';
             $this->publicApprovalConfirmedV89 = false;
-        } catch (\Illuminate\Validation\ValidationException $exception) {
+        } catch (ValidationException $exception) {
             throw $exception;
-        } catch (\Throwable $exception) {
+        } catch (Throwable $exception) {
             report($exception);
             $this->addError('wa88_name', 'Não foi possível concluir a solicitação. Confira a fila e os logs do Laravel.');
         }
@@ -698,7 +762,7 @@ new class extends Component
     public function startPublicCompany(): void
     {
         abort_unless($this->publicCompanyId !== null, 422);
-        $id = app(\App\Services\Contacts\WhatsappPublicSiteResearch::class)
+        $id = app(WhatsappPublicSiteResearch::class)
             ->queueCompany(auth()->user(), $this->publicCompanyId);
         unset($this->publicSiteMetrics, $this->publicSiteRun, $this->publicSiteRecent,
             $this->publicSelectedCompany);
@@ -716,9 +780,9 @@ new class extends Component
     }
 
     #[Computed]
-    public function publicCompanyCandidates(): \Illuminate\Support\Collection
+    public function publicCompanyCandidates(): Collection
     {
-        return app(\App\Services\Contacts\WhatsappPublicSiteResearch::class)
+        return app(WhatsappPublicSiteResearch::class)
             ->companyCandidates($this->publicCompanyQuery);
     }
 
@@ -726,42 +790,44 @@ new class extends Component
     public function publicSelectedCompany(): ?array
     {
         return $this->publicCompanyId === null ? null
-            : app(\App\Services\Contacts\WhatsappPublicSiteResearch::class)
+            : app(WhatsappPublicSiteResearch::class)
                 ->companySnapshot($this->publicCompanyId);
     }
 
     #[Computed]
     public function publicSiteMetrics(): array
     {
-        return app(\App\Services\Contacts\WhatsappPublicSiteResearch::class)->metrics();
+        return app(WhatsappPublicSiteResearch::class)->metrics();
     }
 
     #[Computed]
     public function publicSiteRun(): ?object
     {
-        return app(\App\Services\Contacts\WhatsappPublicSiteResearch::class)->activeRun();
+        return app(WhatsappPublicSiteResearch::class)->activeRun();
     }
 
     #[Computed]
-    public function publicSiteRecent(): \Illuminate\Support\Collection
+    public function publicSiteRecent(): Collection
     {
-        return app(\App\Services\Contacts\WhatsappPublicSiteResearch::class)->recent(12);
+        return app(WhatsappPublicSiteResearch::class)->recent(12);
     }
 
     #[Computed]
     public function publicEvidencePage(): array
     {
         $ids = array_map(static fn ($r): int => (int) $r->id, $this->items->items());
-        return app(\App\Services\Contacts\WhatsappPublicSiteResearch::class)
+
+        return app(WhatsappPublicSiteResearch::class)
             ->pageEvidence($ids)->groupBy(static fn ($item): int => (int) ($item->phone_id ?: $item->global_phone_id))
-                ->map(static fn ($items) => $items->first())->all();
+            ->map(static fn ($items) => $items->first())->all();
     }
 
     #[Computed]
-    public function publicEvidenceSelected(): \Illuminate\Support\Collection
+    public function publicEvidenceSelected(): Collection
     {
         $phone = $this->selectedNumber;
-        return $phone === null ? collect() : app(\App\Services\Contacts\WhatsappPublicSiteResearch::class)
+
+        return $phone === null ? collect() : app(WhatsappPublicSiteResearch::class)
             ->pageEvidence([(int) $phone->id])->take(3)->values();
     }
 
@@ -874,7 +940,7 @@ new class extends Component
     html.dark .wpr .wa-web-robot-manual {background:#1f2d32;border-color:#3e5055}
     html.dark .wpr .wa-web-robot-manual > summary {color:#c6f4e9}
 </style>
-<div class="wpr wpr-v2 wpr-v3 wpr-v7 wpr-v8 wa12" wire:poll.30s data-test="whatsapp-phone-registry-v1" data-ec-whatsapp-design="v2" data-test-v12="central-por-tarefas"
+<div class="wpr wpr-v2 wpr-v3 wpr-v7 wpr-v8 wa12" data-ec-redesign="whatsapp" wire:poll.30s data-test="whatsapp-phone-registry-v1" data-ec-whatsapp-design="v2" data-test-v12="central-por-tarefas"
     {{-- EC_WA_PAIR_HTTP_V1: ao voltar do POST, mostrar a aba do QR. --}}
     {{-- EC_WA_TAB_URL_V20261201: keep the selected tab on Livewire morph/reload. --}}
     x-data="{
@@ -1003,7 +1069,11 @@ new class extends Component
                             @if(($publicLink = $this->publicEvidencePage[(int) $row->id] ?? null))
                                 <span class="wa10-public-pill" title="Divulgação pública; conta pode não estar ativa">Divulgado no site</span>
                             @endif
-                            <span class="wpr-status wpr-status-{{ $rowStatus }}" title="{{ $rowView['source'] === 'manual' ? 'Confirmado manualmente' : 'Resultado automático ou pendente, sem confirmação humana' }}">{{ $rowView['label'] }}</span>
+                            <span class="wpr-status wpr-status-{{ $rowStatus }} rd01-wa-state rd01-wa-{{ $rowView['source'] }}" title="{{ $rowView['source'] === 'manual' ? 'Confirmado manualmente' : 'Resultado automático ou pendente, sem confirmação humana' }}">{{ $rowView['label'] }}
+                                @if ($rowView['source'] === 'inconclusive')<small>Triagem · ausência não comprovada</small>
+                                @elseif ($rowView['source'] === 'pending' && $row->kind === 'review')<small>Formato a revisar</small>
+                                @elseif ($rowView['source'] === 'pending')<small>Sem confirmação</small>@endif
+                            </span>
                             <span class="wpr-number-chevron">›</span>
                         </a>
                     @endforeach
