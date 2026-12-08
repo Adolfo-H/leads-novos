@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\ImportBatch;
+use Illuminate\Support\Facades\DB;
 
 final class ProspectingRunSummaryService
 {
@@ -43,94 +44,38 @@ final class ProspectingRunSummaryService
                     'source_type',
                     'prospecting'
                 )
-                ->with([
-                    'items.company.crmCheck',
-                    'items.company.sdrScore',
-                    'items.company.exportIntelligence',
-                ])
                 ->latest('id')
                 ->limit(
                     $limit
                 )
                 ->get();
 
+        if ($batches->isEmpty()) {
+            return [];
+        }
+
+        // The joined company tables have one row per company (unique company_id).
+        // Count import rows, not distinct companies, preserving the existing UI.
+        $counts = DB::table('import_items as items')
+            ->leftJoin('companies as companies', 'companies.id', '=', 'items.company_id')
+            ->leftJoin('company_crm_checks as crm', 'crm.company_id', '=', 'companies.id')
+            ->leftJoin('company_sdr_scores as scores', 'scores.company_id', '=', 'companies.id')
+            ->leftJoin('company_export_intelligences as research', 'research.company_id', '=', 'companies.id')
+            ->whereIn('items.import_batch_id', $batches->modelKeys())
+            ->groupBy('items.import_batch_id')
+            ->select('items.import_batch_id')
+            ->selectRaw('COUNT(CASE WHEN items.status = ? THEN 1 END) AS failed_count', ['failed'])
+            ->selectRaw('COUNT(CASE WHEN scores.is_eligible THEN 1 END) AS lead_count')
+            ->selectRaw('COUNT(CASE WHEN crm.status IN (?, ?) THEN 1 END) AS crm_blocked_count', ['client', 'opportunity'])
+            ->selectRaw('COUNT(CASE WHEN research.research_status = ? THEN 1 END) AS researched_count', ['completed'])
+            ->selectRaw('COUNT(CASE WHEN research.direct_status = ? OR research.indirect_status = ? OR research.trading_status = ? THEN 1 END) AS export_identified_count', ['yes', 'yes', 'yes'])
+            ->get()
+            ->keyBy('import_batch_id');
+
         $result = [];
 
         foreach ($batches as $batch) {
-            $leadCount = 0;
-            $crmBlockedCount = 0;
-            $researchedCount = 0;
-            $exportIdentifiedCount = 0;
-            $failedCount = 0;
-
-            foreach ($batch->items as $item) {
-                if (
-                    $item->status
-                    === 'failed'
-                ) {
-                    $failedCount++;
-                }
-
-                $company =
-                    $item->company;
-
-                if (! $company) {
-                    continue;
-                }
-
-                if (
-                    $company
-                        ->sdrScore
-                        ?->is_eligible
-                    === true
-                ) {
-                    $leadCount++;
-                }
-
-                $crmStatus =
-                    $company
-                        ->crmCheck
-                        ?->status;
-
-                if (
-                    in_array(
-                        $crmStatus,
-                        [
-                            'client',
-                            'opportunity',
-                        ],
-                        true
-                    )
-                ) {
-                    $crmBlockedCount++;
-                }
-
-                $export =
-                    $company
-                        ->exportIntelligence;
-
-                if (
-                    $export
-                    && $export->research_status
-                        === 'completed'
-                ) {
-                    $researchedCount++;
-                }
-
-                if (
-                    $export
-                    && (
-                        $export->direct_status
-                            === 'yes'
-                        || $export->indirect_status
-                            === 'yes'
-                        || $export->trading_status
-                            === 'yes'
-                    )
-                ) {
-                    $exportIdentifiedCount++;
-                }
-            }
+            $totals = $counts->get($batch->id);
 
             $rawMetadata =
                 $batch->getAttribute(
@@ -215,15 +160,15 @@ final class ProspectingRunSummaryService
                     $batch->total_rows
                 ),
 
-                'lead_count' => $leadCount,
+                'lead_count' => (int) ($totals->lead_count ?? 0),
 
-                'crm_blocked_count' => $crmBlockedCount,
+                'crm_blocked_count' => (int) ($totals->crm_blocked_count ?? 0),
 
-                'researched_count' => $researchedCount,
+                'researched_count' => (int) ($totals->researched_count ?? 0),
 
-                'export_identified_count' => $exportIdentifiedCount,
+                'export_identified_count' => (int) ($totals->export_identified_count ?? 0),
 
-                'failed_count' => $failedCount,
+                'failed_count' => (int) ($totals->failed_count ?? 0),
 
                 'filters' => is_array($filters)
                         ? $filters

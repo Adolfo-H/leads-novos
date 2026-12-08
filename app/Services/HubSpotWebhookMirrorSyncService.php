@@ -1061,24 +1061,17 @@ final class HubSpotWebhookMirrorSyncService
         $data =
             $response->json();
 
-        if (! is_array($data)) {
-            throw new RuntimeException(
-                'Resposta inválida do HubSpot.'
-            );
+        if (! is_array($data) || ! is_array($data['properties'] ?? null)) {
+            throw new RuntimeException('Resposta inválida do HubSpot: propriedades ausentes ou inválidas.');
         }
 
-        $rawProperties =
-            $data[
-                'properties'
-            ]
-            ?? [];
+        $rawProperties = $data['properties'];
+        if ($rawProperties !== [] && array_is_list($rawProperties)) {
+            throw new RuntimeException('Resposta inválida do HubSpot: propriedades devem ser um objeto.');
+        }
 
         return [
-            'properties' => is_array(
-                $rawProperties
-            )
-                    ? $rawProperties
-                    : [],
+            'properties' => $rawProperties,
 
             'created_at' => $this->dateValue(
                 $data[
@@ -1104,168 +1097,76 @@ final class HubSpotWebhookMirrorSyncService
         string $fromId,
         string $toType,
     ): array {
+        $url = $this->baseUrl().'/crm/v4/objects/'
+            .rawurlencode($fromType).'/'.rawurlencode($fromId)
+            .'/associations/'.rawurlencode($toType);
         $ids = [];
-
         $after = null;
+        $seenCursors = [];
 
-        $seenAfter = [];
-
-        do {
-            $query = [
-                'limit' => 100,
-            ];
-
+        for ($page = 0; $page < 10000; $page++) {
+            $query = ['limit' => 100];
             if ($after !== null) {
                 $query['after'] = $after;
             }
 
-            $response =
-                $this->client()
-                    ->get(
-                        $this->baseUrl()
-                        .'/crm/v4/objects/'
-                        .$fromType
-                        .'/'
-                        .rawurlencode(
-                            $fromId
-                        )
-                        .'/associations/'
-                        .$toType,
-                        $query
-                    );
+            try {
+                $response = $this->client()->get($url, $query);
+            } catch (ConnectionException $exception) {
+                throw new RuntimeException(
+                    'Não foi possível consultar associações no HubSpot.',
+                    previous: $exception,
+                );
+            }
 
-            if (
-                $response->status()
-                === 404
-            ) {
+            // Somente a primeira página ausente representa objeto removido.
+            // Uma falha posterior não pode apagar associações já conhecidas.
+            if ($response->status() === 404 && $after === null) {
                 return [];
             }
+            $this->ensureSuccess($response);
 
-            $this->ensureSuccess(
-                $response
-            );
-
-            $data =
-                $response->json();
-
-            if (
-                ! is_array($data)
-                || ! is_array(
-                    $data['results']
-                    ?? null
-                )
-            ) {
-                throw new RuntimeException(
-                    'Resposta inválida das associações HubSpot.'
-                );
+            $data = $response->json();
+            if (! is_array($data) || ! isset($data['results'])
+                || ! is_array($data['results']) || ! array_is_list($data['results'])) {
+                throw new RuntimeException('Resposta inválida das associações HubSpot.');
             }
 
-            foreach (
-                $data['results'] as $result
-            ) {
+            foreach ($data['results'] as $result) {
                 if (! is_array($result)) {
-                    continue;
+                    throw new RuntimeException('Associação do HubSpot sem identificador válido.');
                 }
-
-                $id =
-                    $result[
-                        'toObjectId'
-                    ]
-                    ?? $result[
-                        'id'
-                    ]
-                    ?? null;
-
-                if (! is_scalar($id)) {
-                    continue;
+                $id = $result['toObjectId'] ?? $result['id'] ?? null;
+                if ((! is_string($id) && ! is_int($id)) || trim((string) $id) === '') {
+                    throw new RuntimeException('Associação do HubSpot sem identificador válido.');
                 }
-
-                $value =
-                    trim(
-                        (string)
-                        $id
-                    );
-
-                if ($value !== '') {
-                    $ids[] =
-                        $value;
-                }
+                $ids[] = trim((string) $id);
             }
 
-            $paging =
-                $data['paging']
-                ?? null;
-
-            if (
-                $paging !== null
-                && ! is_array($paging)
-            ) {
-                throw new RuntimeException(
-                    'Resposta inválida das associações HubSpot.'
-                );
+            if (! array_key_exists('paging', $data)) {
+                return array_values(array_unique($ids));
+            }
+            if (! is_array($data['paging'])) {
+                throw new RuntimeException('Paginação de associações do HubSpot inválida.');
+            }
+            if (! array_key_exists('next', $data['paging'])) {
+                return array_values(array_unique($ids));
+            }
+            $next = $data['paging']['next'];
+            if (! is_array($next) || ! array_key_exists('after', $next)
+                || (! is_string($next['after']) && ! is_int($next['after']))
+                || trim((string) $next['after']) === '') {
+                throw new RuntimeException('Cursor de associações do HubSpot inválido.');
             }
 
-            $nextPage =
-                is_array($paging)
-                    ? (
-                        $paging['next']
-                        ?? null
-                    )
-                    : null;
-
-            if (
-                $nextPage !== null
-                && ! is_array($nextPage)
-            ) {
-                throw new RuntimeException(
-                    'Resposta inválida das associações HubSpot.'
-                );
+            $after = (string) $next['after'];
+            if (isset($seenCursors[$after])) {
+                throw new RuntimeException('Cursor repetido ao consultar associações do HubSpot.');
             }
+            $seenCursors[$after] = true;
+        }
 
-            $next =
-                is_array($nextPage)
-                    ? (
-                        $nextPage['after']
-                        ?? null
-                    )
-                    : null;
-
-            if ($next === null) {
-                $after = null;
-
-                continue;
-            }
-
-            if (! is_scalar($next)) {
-                throw new RuntimeException(
-                    'Resposta inválida das associações HubSpot.'
-                );
-            }
-
-            $next =
-                trim(
-                    (string) $next
-                );
-
-            if ($next === '') {
-                $after = null;
-
-                continue;
-            }
-
-            if (isset($seenAfter[$next])) {
-                throw new RuntimeException(
-                    'HubSpot repetiu o cursor de associações.'
-                );
-            }
-
-            $seenAfter[$next] = true;
-            $after = $next;
-        } while ($after !== null);
-
-        return array_values(
-            array_unique($ids)
-        );
+        throw new RuntimeException('Limite seguro de páginas de associações excedido. Nenhum resultado parcial retornado.');
     }
 
     private function ownerName(

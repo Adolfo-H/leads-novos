@@ -7,6 +7,7 @@ use App\Models\ImportBatch;
 use App\Models\ImportItem;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Throwable;
 
 final class ImportQueueService
@@ -66,9 +67,9 @@ final class ImportQueueService
         }
 
         if ($dispatched > 0) {
-            $batch->update([
-                'status' => 'processing',
-            ]);
+            // A sync worker (or a fast async worker) may have already finished.
+            $this->refreshBatch($batch->id);
+            $batch->refresh();
         }
 
         Log::info('imports.dispatch_ready', [
@@ -305,6 +306,9 @@ final class ImportQueueService
             ] ??= 0;
         }
 
+        $claimToken = (string) Str::uuid();
+        $queueMetadata['claim_token'] = $claimToken;
+
         $queueMetadata[
             'last_enqueued_at'
         ] =
@@ -316,23 +320,23 @@ final class ImportQueueService
         ] =
             $queueMetadata;
 
-        /*
-         * Primeiro registramos que ele está
-         * sendo enviado para a fila.
-         */
-        $item->update([
-            'status' => 'queued',
-
-            'error_message' => $recovery
-                    ? (
-                        'Item reenfileirado '
-                        .'automaticamente após '
-                        .'ficar sem progresso.'
-                    )
+        // A selecao do lote pode estar desatualizada. O update condicional
+        // impede que outro dispatcher ou worker seja sobrescrito pelo snapshot.
+        $claimed = ImportItem::query()
+            ->whereKey($item->id)
+            ->where('status', $item->status)
+            ->where('updated_at', $item->getRawOriginal('updated_at'))
+            ->update([
+                'status' => 'queued',
+                'error_message' => $recovery
+                    ? 'Item reenfileirado automaticamente após ficar sem progresso.'
                     : null,
+                'metadata' => json_encode($metadata, JSON_THROW_ON_ERROR),
+            ]);
 
-            'metadata' => $metadata,
-        ]);
+        if ($claimed !== 1) {
+            return false;
+        }
 
         try {
             EnrichImportItem::dispatch(
@@ -363,20 +367,19 @@ final class ImportQueueService
             ] =
                 $queueMetadata;
 
-            $item->update([
-                'status' => 'ready',
+            // Somente a reserva desta tentativa pode voltar para ready.
+            // Se o job entrou na fila e progrediu, nao reabra o item.
+            ImportItem::query()
+                ->whereKey($item->id)
+                ->where('status', 'queued')
+                ->where('metadata->queue->claim_token', $claimToken)
+                ->update([
+                    'status' => 'ready',
 
-                'error_message' => 'Não foi possível enviar '
-                    .'o item para a fila: '
-                    .mb_substr(
-                        $exception
-                            ->getMessage(),
-                        0,
-                        1800
-                    ),
-
-                'metadata' => $metadata,
-            ]);
+                    'error_message' => 'Não foi possível enviar o item para a fila: '
+                        .mb_substr($exception->getMessage(), 0, 1800),
+                    'metadata' => json_encode($metadata, JSON_THROW_ON_ERROR),
+                ]);
 
             return false;
         }

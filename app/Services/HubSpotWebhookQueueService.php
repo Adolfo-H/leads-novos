@@ -188,6 +188,9 @@ final class HubSpotWebhookQueueService
                         'status' => 'queued',
 
                         'processed_at' => null,
+
+                        // Uma nova reserva queued -> queued também precisa renovar a idade.
+                        'updated_at' => now(),
                     ])->save();
 
                     return true;

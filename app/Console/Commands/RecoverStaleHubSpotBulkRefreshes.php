@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Jobs\RefreshCompanyFromHubSpot;
 use App\Models\HubSpotRefreshItem;
+use App\Services\HubSpotRefreshRunService;
 use Illuminate\Console\Command;
 
 final class RecoverStaleHubSpotBulkRefreshes extends Command
@@ -16,11 +17,11 @@ final class RecoverStaleHubSpotBulkRefreshes extends Command
     protected $description =
         'Reenfileira itens abandonados de conferências gerais do HubSpot';
 
-    public function handle(): int
+    public function handle(HubSpotRefreshRunService $runs): int
     {
         $minutes =
             max(
-                5,
+                20,
                 (int) $this->option(
                     'minutes'
                 )
@@ -45,6 +46,8 @@ final class RecoverStaleHubSpotBulkRefreshes extends Command
          * tentaremos recuperar um job saudável que
          * ainda esteja dentro da janela normal.
          */
+        $cutoff = now()->subMinutes($minutes);
+
         $items =
             HubSpotRefreshItem::query()
                 ->whereIn(
@@ -57,9 +60,7 @@ final class RecoverStaleHubSpotBulkRefreshes extends Command
                 ->where(
                     'updated_at',
                     '<=',
-                    now()->subMinutes(
-                        $minutes
-                    )
+                    $cutoff
                 )
                 ->whereHas(
                     'run',
@@ -87,19 +88,16 @@ final class RecoverStaleHubSpotBulkRefreshes extends Command
         $queued = 0;
 
         foreach ($items as $item) {
+            if (! $runs->reserveStaleItem($item->id, $cutoff)) {
+                continue;
+            }
+
+            // Persistimos a reserva antes da fila. Uma falha do Redis deixa
+            // o item recuperável novamente após a janela, sem reabrir concluídos.
             RefreshCompanyFromHubSpot::dispatch(
                 $item->company_id,
                 $item->id,
             );
-
-            /*
-             * Marca a tentativa de recuperação.
-             *
-             * Caso o worker morra novamente, o
-             * item voltará a ser elegível depois
-             * da janela configurada.
-             */
-            $item->touch();
 
             $queued++;
         }
