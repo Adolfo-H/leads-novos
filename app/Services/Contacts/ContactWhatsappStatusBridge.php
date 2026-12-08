@@ -31,15 +31,14 @@ final class ContactWhatsappStatusBridge
             ]);
         }
 
-        // Não aceitar fonte arbitrária nem um número diferente do gravado na origem.
-        $source = $this->trustedSource($sourceKey, $field, $digits);
-        abort_unless($source !== null, 409);
-
-        DB::transaction(function () use ($actor, $sourceKey, $digits, $field, $status, $parsed, $source): void {
+        DB::transaction(function () use ($actor, $sourceKey, $digits, $field, $status, $parsed): void {
             // Mesmo lock global da indexação V1 para evitar corrida com o job diário.
             if (DB::getDriverName() === 'pgsql') {
                 DB::select('SELECT pg_advisory_xact_lock(27041, 917)');
             }
+            // Revalidar a fonte depois de obter o lock compartilhado com a indexação.
+            $source = $this->trustedSource($sourceKey, $field, $digits);
+            abort_unless($source !== null, 409);
             $now = now('UTC');
 
             // O índice é incremental: números novos aparecem imediatamente na Central.
@@ -58,10 +57,11 @@ final class ContactWhatsappStatusBridge
                 throw new \RuntimeException('Telefone não encontrado após a inclusão no índice.');
             }
 
-            $formerId = DB::table('whatsapp_phone_sources')
-                ->where('source_key', $sourceKey)->where('phone_field', $field)->value('phone_id');
-            $scanId = DB::table('whatsapp_phone_sources')
-                ->where('source_key', $sourceKey)->where('phone_field', $field)->value('scan_id');
+            $formerSource = DB::table('whatsapp_phone_sources')
+                ->where('source_key', $sourceKey)->where('phone_field', $field)
+                ->first(['phone_id', 'scan_id']);
+            $formerId = $formerSource?->phone_id;
+            $scanId = $formerSource?->scan_id;
 
             DB::table('whatsapp_phone_sources')->upsert([[
                 'source_key' => $sourceKey,
@@ -83,7 +83,10 @@ final class ContactWhatsappStatusBridge
                 $this->refreshCounts((int) $formerId);
             }
 
-            if ($phone->status !== $status) {
+            // Uma confirmação humana precisa substituir a evidência técnica mesmo
+            // quando o resultado (yes/no) não muda. Repetições humanas são idempotentes.
+            if ($phone->status !== $status || ($status !== 'unknown'
+                && ($phone->evidence === 'web_found_unofficial' || $phone->verified_by === null))) {
                 $evidence = $status === 'unknown' ? 'directory_manual_reset' : 'directory_manual_check';
                 DB::table('whatsapp_phone_numbers')->where('id', $phone->id)->update([
                     'status' => $status,
@@ -144,11 +147,12 @@ final class ContactWhatsappStatusBridge
 
     private function refreshCounts(int $id): void
     {
+        $counts = DB::table('whatsapp_phone_sources')->where('phone_id', $id)
+            ->selectRaw('COUNT(DISTINCT source_key) AS contacts_count, COUNT(*) AS occurrences_count')
+            ->first();
         DB::table('whatsapp_phone_numbers')->where('id', $id)->update([
-            'contacts_count' => DB::table('whatsapp_phone_sources')
-                ->where('phone_id', $id)->distinct()->count('source_key'),
-            'occurrences_count' => DB::table('whatsapp_phone_sources')
-                ->where('phone_id', $id)->count(),
+            'contacts_count' => (int) ($counts->contacts_count ?? 0),
+            'occurrences_count' => (int) ($counts->occurrences_count ?? 0),
             'updated_at' => now('UTC'),
         ]);
     }

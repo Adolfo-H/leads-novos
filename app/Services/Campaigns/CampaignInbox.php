@@ -15,9 +15,9 @@ use Illuminate\Support\Facades\Schema;
 final class CampaignInbox
 {
     /**
-     * @param  array{uidvalidity:string,last_uid:int,initialized:bool,messages:list<array<string,mixed>>}  $batch
+     * @param  array{uidvalidity:string,last_uid:int,initialized:bool,messages:list<array<string,mixed>>,has_more?:bool,backfill?:bool}  $batch
      */
-    public function import(string $mailbox, array $batch): int
+    public function import(string $mailbox, array $batch, bool $historical = false): int
     {
         $validity = (string) $batch['uidvalidity'];
         $lastUid = max(0, (int) $batch['last_uid']);
@@ -25,12 +25,20 @@ final class CampaignInbox
             return 0;
         }
 
-        return DB::transaction(function () use ($mailbox, $batch, $validity, $lastUid): int {
-            $cursor = EmailCampaignInboxCursor::query()->firstOrNew(['mailbox' => $mailbox]);
-            if ((string) ($cursor->uid_validity ?? '') !== $validity) {
-                $cursor->last_uid = 0;
+        return DB::transaction(function () use ($mailbox, $batch, $validity, $lastUid, $historical): int {
+            $cursor = EmailCampaignInboxCursor::query()->lockForUpdate()->firstOrNew(['mailbox' => $mailbox]);
+            $backfill = $batch['backfill'] ?? false;
+            // A search by date or sender is not proof that every intervening UID was read.
+            $preserveCursor = $historical || ($backfill && $cursor->exists);
+            if ($preserveCursor && $cursor->exists && (string) $cursor->uid_validity !== $validity) {
+                throw new \RuntimeException('UIDVALIDITY mudou durante a recuperacao historica.');
             }
-            $cursor->uid_validity = $validity;
+            if (! $preserveCursor) {
+                if ((string) ($cursor->uid_validity ?? '') !== $validity) {
+                    $cursor->last_uid = 0;
+                }
+                $cursor->uid_validity = $validity;
+            }
             $matched = 0;
             $noticeTableReady = Schema::hasTable('email_campaign_inbound_notices');
             // EC_REPLY_MAILBOX_V2_3: compatible during the additive migration.
@@ -62,6 +70,10 @@ final class CampaignInbox
                     // Um DSN nunca deve contar como resposta de um cliente.
                     continue;
                 }
+                // Success reports, oversized or uncorrelated DSNs are not human replies.
+                if (($message['delivery_report'] ?? false) === true) {
+                    continue;
+                }
                 $from = CampaignAudience::normalizedEmail((string) ($message['from_email'] ?? ''));
                 if ($uid < 1 || filter_var($from, FILTER_VALIDATE_EMAIL) === false) {
                     continue;
@@ -77,34 +89,44 @@ final class CampaignInbox
                     continue;
                 }
                 // Sem In-Reply-To/References NÃO associamos mensagens por aproximação.
-                $references = (string) ($message['in_reply_to'] ?? '').' '.(string) ($message['references'] ?? '');
-                preg_match_all('/<([A-Za-z0-9.\-]+@[A-Za-z0-9.\-]+)>/', $references, $matches);
-                $messageIds = array_values(array_unique($matches[1]));
+                // Prefer the direct parent; References lists older ancestors first.
+                preg_match_all('/<([A-Za-z0-9._+\-]+@[A-Za-z0-9.\-]+)>/', (string) ($message['in_reply_to'] ?? ''), $direct);
+                preg_match_all('/<([A-Za-z0-9._+\-]+@[A-Za-z0-9.\-]+)>/', (string) ($message['references'] ?? ''), $references);
+                $messageIds = array_values(array_unique(array_merge($direct[1], array_reverse($references[1]))));
                 if ($messageIds === []) {
                     continue;
                 }
-                // EC_TRACKED_IMAP_TEST_V1: testes isolados das métricas comerciais.
-                // Reprocessing only enriches an existing test when its identity AND
-                // previously recorded UID/UIDVALIDITY match. No second reply count.
-                if ($testMailboxReady) {
-                    $oldTest = EmailCampaignTestMessage::query()->where('test_to', $from)
-                        ->whereIn('message_id', $messageIds)->whereNotNull('replied_at')
-                        ->whereNull('reply_mailbox')->where('reply_uid_validity', $validity)
-                        ->where('reply_imap_uid', $uid)->first();
-                    if ($oldTest !== null) {
-                        $expectedBox = CampaignReplyMailbox::dedicatedTestAddress((string) $oldTest->message_id, (int) $oldTest->email_campaign_id);
-                        if ($expectedBox === null || $mailbox === $expectedBox) {
-                            $oldTest->update(['reply_mailbox' => $mailbox]);
-                        }
+                // Load both types once, then select in header order, not database order.
+                // A historical test reference must not hide a direct commercial reply.
+                $tests = EmailCampaignTestMessage::query()->where('test_to', $from)
+                    ->whereIn('message_id', $messageIds)->whereNotNull('attempted_at')
+                    ->get()->keyBy('message_id');
+                $recipients = EmailCampaignRecipient::query()->where('normalized_email', $from)
+                    ->whereIn('message_id', $messageIds)->whereNotNull('attempted_at')
+                    ->get()->keyBy('message_id');
+                $tracked = null;
+                $recipient = null;
+                foreach ($messageIds as $messageId) {
+                    $tracked = $tests->get($messageId);
+                    $recipient = $recipients->get($messageId);
+                    if ($tracked !== null || $recipient !== null) {
+                        break;
                     }
                 }
-                $tracked = EmailCampaignTestMessage::query()
-                    ->where('test_to', $from)
-                    ->whereIn('message_id', $messageIds)
-                    ->whereNotNull('attempted_at')
-                    ->whereNull('replied_at')
-                    ->first();
                 if ($tracked !== null) {
+                    if ($tracked->replied_at !== null) {
+                        // Replays of an already linked test never become commercial replies.
+                        if ($testMailboxReady && $tracked->reply_mailbox === null
+                            && (string) $tracked->reply_uid_validity === $validity
+                            && (int) $tracked->reply_imap_uid === $uid) {
+                            $expectedBox = CampaignReplyMailbox::dedicatedTestAddress((string) $tracked->message_id, (int) $tracked->email_campaign_id);
+                            if ($expectedBox === null || $mailbox === $expectedBox) {
+                                $tracked->update(['reply_mailbox' => $mailbox]);
+                            }
+                        }
+
+                        continue;
+                    }
                     $tracked->update([
                         'replied_at' => $this->dateOrNow($message['received_at'] ?? null),
                         'reply_subject' => mb_substr((string) ($message['subject'] ?? ''), 0, 255),
@@ -118,10 +140,6 @@ final class CampaignInbox
 
                     continue;
                 }
-                $recipient = EmailCampaignRecipient::query()
-                    ->where('normalized_email', $from)
-                    ->whereIn('message_id', $messageIds)
-                    ->whereNotNull('attempted_at')->first();
                 if ($recipient === null) {
                     continue;
                 }
@@ -144,13 +162,17 @@ final class CampaignInbox
                     }
                 }
             }
+            if ($preserveCursor) {
+                return $matched;
+            }
             $cursor->last_uid = max((int) ($cursor->last_uid ?? 0), $lastUid);
-            $cursor->last_synced_at = now('UTC');
+            $complete = ! ($batch['has_more'] ?? false) && ! $backfill;
+            $cursor->last_synced_at = $complete ? now('UTC') : null;
             $cursor->save();
 
-            // EC_DUAL_IMAP_V2_1: preserve the UTC offset for dedicated cursors.
+            // Preserve the timezone for every mailbox, not only dedicated ones.
             // Query builder bypasses Eloquent's offset-stripping date format.
-            if (in_array($mailbox, ['publicidade@exportcontrol.com.br', 'propaganda@exportcontrol.com.br'], true)) {
+            if ($complete) {
                 DB::table('email_campaign_inbox_cursors')->where('mailbox', $mailbox)->update([
                     'last_synced_at' => now('UTC')->toIso8601String(),
                 ]);

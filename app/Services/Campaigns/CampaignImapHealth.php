@@ -38,15 +38,18 @@ final class CampaignImapHealth
             ? EmailCampaignInboxCursor::query()->where('mailbox', $mailbox)->first()
             : null;
 
-        // O cast Eloquent retorna uma data, mas sua inferencia estatica
-        // pode continuar sendo string. Carbon::parse aceita ambos os tipos.
-        $lastSyncValue = $cursor?->last_synced_at;
-        $lastSync = $lastSyncValue === null
-            ? null
-            : Carbon::parse($lastSyncValue);
-        $minutes = $lastSync === null
-            ? null
-            : max(0, (int) floor((now()->getTimestamp() - $lastSync->getTimestamp()) / 60));
+        // New syncs store the explicit UTC offset. Keep the legacy local-time
+        // interpretation for older values without an offset until the next sync.
+        $lastSyncValue = $cursor?->getRawOriginal('last_synced_at');
+        try {
+            $lastSync = is_string($lastSyncValue) && $lastSyncValue !== ''
+                ? Carbon::parse($lastSyncValue)
+                : null;
+        } catch (\Throwable) {
+            $lastSync = null;
+        }
+        $seconds = $lastSync === null ? null : now()->getTimestamp() - $lastSync->getTimestamp();
+        $minutes = $seconds === null ? null : max(0, (int) floor($seconds / 60));
 
         if (! $enabled) {
             $state = 'disabled';
@@ -55,9 +58,9 @@ final class CampaignImapHealth
             $state = 'not_configured';
             $label = 'Configuração incompleta';
         } elseif ($lastSync === null) {
-            $state = 'not_initialized';
-            $label = 'Aguardando primeira sincronização';
-        } elseif ($minutes !== null && $minutes > $staleAfter) {
+            $state = $cursor === null ? 'not_initialized' : 'stale';
+            $label = $cursor === null ? 'Aguardando primeira sincronização' : 'Sincronização completa pendente';
+        } elseif ($seconds < -30 || $seconds > $staleAfter * 60) {
             $state = 'stale';
             $label = 'Sincronização atrasada';
         } else {

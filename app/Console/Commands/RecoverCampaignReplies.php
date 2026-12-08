@@ -136,7 +136,7 @@ final class RecoverCampaignReplies extends Command
                 ? DB::table('email_campaign_inbound_notices')->count() : 0;
             $unlinkedBefore = Schema::hasTable('email_campaign_unlinked_notices')
                 ? DB::table('email_campaign_unlinked_notices')->count() : 0;
-            $imported = $inbox->import($mailbox, $batch);
+            $imported = $inbox->import($mailbox, $batch, true);
             $noticesAdded = Schema::hasTable('email_campaign_inbound_notices')
                 ? DB::table('email_campaign_inbound_notices')->count() - $noticeBefore : 0;
             $unlinkedAdded = Schema::hasTable('email_campaign_unlinked_notices')

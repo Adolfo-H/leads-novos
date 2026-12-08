@@ -93,12 +93,14 @@ class SyncEmailCampaignReplies extends Command
             /** @var mixed $batch */
             $batch = json_decode($process->getOutput(), true, 512, JSON_THROW_ON_ERROR);
             if (! is_array($batch) || ! isset($batch['uidvalidity'], $batch['last_uid'], $batch['initialized'], $batch['messages']) || ! is_array($batch['messages'])
-                || (isset($batch['message_errors']) && ! is_array($batch['message_errors']))) {
+                || (isset($batch['message_errors']) && ! is_array($batch['message_errors']))
+                || (isset($batch['has_more']) && ! is_bool($batch['has_more']))
+                || (isset($batch['backfill']) && ! is_bool($batch['backfill']))) {
                 $this->error('Formato de resposta IMAP inválido.');
 
                 return self::FAILURE;
             }
-            /** @var array{uidvalidity:string,last_uid:int,initialized:bool,messages:list<array<string,mixed>>,message_errors?:list<array{uid:int,error_type:string}>} $batch */
+            /** @var array{uidvalidity:string,last_uid:int,initialized:bool,messages:list<array<string,mixed>>,message_errors?:list<array{uid:int,error_type:string}>,has_more?:bool,backfill?:bool} $batch */
             $previousBounces = EmailCampaignBounce::query()->where('mailbox', $mailbox)->count();
             $previousUnlinked = DB::table('email_campaign_unmatched_bounces')->where('mailbox', $mailbox)->count();
             $count = $inbox->import($mailbox, $batch);
@@ -108,6 +110,9 @@ class SyncEmailCampaignReplies extends Command
             $newBounces = max(0, EmailCampaignBounce::query()->where('mailbox', $mailbox)->count() - $previousBounces);
             $this->info('Novas devoluções identificadas: '.$newBounces);
             $this->line('Cabeçalhos examinados: '.count($batch['messages']));
+            if ($batch['has_more'] ?? false) {
+                $this->warn('Ainda existem UIDs pendentes. A caixa nao sera considerada sincronizada ate concluir a leitura incremental.');
+            }
             $messageErrors = $batch['message_errors'] ?? [];
             if ($messageErrors !== []) {
                 $uids = implode(', ', array_map(

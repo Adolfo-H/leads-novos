@@ -114,12 +114,16 @@ final class ContactPeopleDirectory
                 $join->on('cv.source_key', '=', 's.source_key')
                     ->on('cv.phone_normalized', '=', 's.raw_digits');
             })
-            ->join('whatsapp_web_probe_events as e', 'e.phone_id', '=', 'n.id')
             ->whereIn('s.source_key', $keys)
             ->where('n.evidence', 'web_found_unofficial')
-            ->where('e.result', 'found')
-            ->whereColumn('e.checked_at', 'cv.verified_at')
             ->whereNull('cv.verified_by')
+            ->whereExists(static function (Builder $events): void {
+                $events->selectRaw('1')->from('whatsapp_web_probe_events as e')
+                    ->whereColumn('e.phone_id', 'n.id')
+                    ->where('e.result', 'found')
+                    ->whereColumn('e.checked_at', 'cv.verified_at');
+            })
+            ->distinct()
             ->get(['cv.source_key', 'cv.phone_normalized'])
             ->mapWithKeys(static fn (object $row): array => [$row->source_key.'|'.$row->phone_normalized => true])
             ->all();
@@ -131,6 +135,7 @@ final class ContactPeopleDirectory
             ->whereIn('s.source_key', $keys)
             ->where('n.status', 'yes')
             ->where('n.evidence', 'web_found_unofficial')
+            ->distinct()
             ->get(['s.source_key', 's.raw_digits'])
             ->mapWithKeys(static fn (object $row): array => [$row->source_key.'|'.$row->raw_digits => true])
             ->all();
@@ -767,10 +772,15 @@ final class ContactPeopleDirectory
                 // O dossiê usa E.164, mas os contatos podem guardar apenas DDD+telefone.
                 // As comparações removem separadores sem escrever no HubSpot ou na Receita.
                 if (strlen($queryDigits) >= 10 && strlen($queryDigits) <= 13) {
+                    $e164 = BrazilPhoneNumber::inspect($queryDigits)['e164'] ?? null;
                     foreach (['p.phone', 'p.mobile_phone'] as $col) {
                         $digitsColumn = self::phoneSql($col);
                         $q->orWhereRaw("($digitsColumn = ? OR ('55' || $digitsColumn) = ?)",
                             [$queryDigits, $queryDigits]);
+                        // Também encontra o telefone salvo com +55 quando a busca é nacional.
+                        if ($e164 !== null && $e164 !== $queryDigits) {
+                            $q->orWhereRaw($digitsColumn.' = ?', [$e164]);
+                        }
                     }
                 }
                 // Busca por CNPJ de HubSpot só usa empresa local se o vínculo for fiscalmente seguro.
@@ -832,10 +842,7 @@ final class ContactPeopleDirectory
                 $query->whereNotNull('p.email')->where('p.email', '<>', '');
                 break;
             case 'with_phone':
-                $query->where(static function (Builder $q): void {
-                    $q->whereNotNull('p.phone')->where('p.phone', '<>', '')
-                        ->orWhereNotNull('p.mobile_phone')->where('p.mobile_phone', '<>', '');
-                });
+                $query->whereRaw('('.self::phoneSql('p.phone')." <> '' OR ".self::phoneSql('p.mobile_phone')." <> '')");
                 break;
             case 'wa_yes':
                 $whatsapp = 'yes';
@@ -921,7 +928,7 @@ final class ContactPeopleDirectory
     private static function phoneSql(string $column): string
     {
         $value = 'COALESCE('.$column.", '')";
-        foreach ([' ', '(', ')', '-', '+', '.', '/'] as $symbol) {
+        foreach ([' ', '(', ')', '-', '+', '.', '/', "\t", "\r", "\n", "\u{00A0}"] as $symbol) {
             $value = "REPLACE($value, '$symbol', '')";
         }
 
