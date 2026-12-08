@@ -46,7 +46,7 @@ ARGS=(--project "$ROOT" --dest "$CANDIDATE" --mode "$MODE")
 [[ -z "$INCLUDE" ]] || ARGS+=(--include "$INCLUDE")
 [[ -z "$OVERLAY" ]] || ARGS+=(--overlay "$OVERLAY")
 echo "===== SNAPSHOT ISOLADO ($MODE) ====="
-FINGERPRINT=$(python3 "$HERE/candidate_snapshot.py" "${ARGS[@]}")
+FINGERPRINT=$(python3 "$ROOT/scripts/ci/candidate_snapshot.py" "${ARGS[@]}")
 [[ "$FINGERPRINT" =~ ^[a-f0-9]{64}$ ]] || exit 1
 # Valores sinteticos; nao copiar o .env real nem variaveis do container operacional.
 python3 - "$CANDIDATE" <<'PY'
@@ -115,6 +115,8 @@ echo '===== TESTES PYTHON E NODE OFFLINE ====='
 run none python3 -B -m unittest discover -s tools/email -p 'test_*.py' -v
 run none python3 -B -m unittest discover -s tests/python -p 'test_*.py' -v
 run none node --test integrations/whatsapp-web/tests/presence-classifier.test.mjs
+echo '===== FRONTEND: REGRESSOES DOM SIMULADAS ====='
+run none node --test tests/frontend/*.test.mjs
 echo '===== RECEITA: IMAGEM DESCARTAVEL ====='
 docker build -t "$RECEITA_IMAGE" "$CANDIDATE/tools/receita"
 BUILT=1

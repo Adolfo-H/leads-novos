@@ -81,3 +81,6 @@ __pycache__/
 /prospector_*.tar.gz
 /PROSPECTOR_Ajuste_*.patch
 /_AUDITORIA/
+
+# Compilacao Blade/Livewire isolada por ambiente.
+/storage/framework/views-runtime/

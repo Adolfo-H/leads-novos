@@ -237,18 +237,32 @@ for service in pgsql redis laravel.test; do
     fi
 done
 
-maintenance_enabled=0
-restore_app()
+app_exec()
 {
-    if ((maintenance_enabled == 1)); then
-        if docker compose exec -T laravel.test php artisan up; then
-            maintenance_enabled=0
-        else
-            echo "ERRO: não foi possível retirar a aplicação do modo de manutenção." >&2
-        fi
-    fi
+    docker compose exec -T -u sail -w /var/www/html laravel.test "$@"
 }
-trap restore_app EXIT
+
+# Nunca assumir a propriedade de uma manutencao iniciada por outro operador.
+if ! app_exec php -r '
+require "vendor/autoload.php";
+$app = require "bootstrap/app.php";
+$app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+exit($app->isDownForMaintenance() ? 1 : 0);
+'; then
+    echo "ERRO: manutencao ja ativa ou estado nao verificavel. Nenhuma atualizacao iniciada." >&2
+    exit 1
+fi
+
+maintenance_enabled=0
+report_incomplete_update()
+{
+    local status=$?
+    if ((maintenance_enabled == 1)); then
+        echo "ERRO: atualizacao incompleta; manutencao preservada. Revise ou restaure a versao antes de artisan up." >&2
+    fi
+    return "$status"
+}
+trap report_incomplete_update EXIT
 
 wait_for_app_health()
 {
@@ -277,26 +291,38 @@ wait_for_app_health()
     return 1
 }
 
-docker compose exec -T laravel.test php artisan down --retry=60
+app_exec php artisan down --retry=60
 maintenance_enabled=1
 
-docker compose exec -T laravel.test composer install \
+# O .env continua intocado. Descartar somente configuracao compilada na
+# janela autorizada; composer nao deve iniciar com caminhos de outro runtime.
+app_exec php artisan config:clear
+
+app_exec composer install \
     --no-interaction \
     --prefer-dist \
     --no-progress \
     --optimize-autoloader
 
 if [[ -f package-lock.json || -f npm-shrinkwrap.json ]]; then
-    docker compose exec -T laravel.test npm ci
-    docker compose exec -T laravel.test npm run build
+    app_exec npm ci
+    app_exec npm run build
 fi
 
 if ((RUN_MIGRATIONS == 1)); then
-    docker compose exec -T laravel.test php artisan migrate --pretend --force
-    docker compose exec -T laravel.test php artisan migrate --force
+    app_exec php artisan migrate --pretend --force
+    app_exec php artisan migrate --force
 fi
 
-docker compose exec -T laravel.test php artisan up
+# Checar o destino antes de apagar views. Nunca executar cache:clear geral.
+app_exec php artisan config:clear
+app_exec php artisan route:clear
+app_exec php artisan event:clear
+app_exec php tools/ops/check-view-runtime.php
+app_exec php artisan view:clear
+app_exec php tools/ops/check-view-runtime.php
+
+app_exec php artisan up
 maintenance_enabled=0
 docker compose restart laravel.test
 wait_for_app_health

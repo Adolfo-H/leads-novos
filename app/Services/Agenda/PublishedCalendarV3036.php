@@ -96,11 +96,18 @@ final class PublishedCalendarV3036
             ->connectTimeout(5)->timeout(15)->withOptions(['allow_redirects' => false, 'stream' => true, 'read_timeout' => 5, 'proxy' => '', 'decode_content' => false])->get($url);
         $stream = $response->toPsrResponse()->getBody();
         try {
-            if (! $response->successful() || ! in_array(strtolower((string) $response->header('Content-Encoding')), ['', 'identity'], true)) {
+            // A 206 or an explicit byte range is not a complete published calendar.
+            if ($response->status() !== 200 || $response->header('Content-Range') !== '' || ! in_array(strtolower((string) $response->header('Content-Encoding')), ['', 'identity'], true)) {
                 throw new RuntimeException('Calendário publicado indisponível.');
             }
 
-            return self::readStream($stream);
+            $body = self::readStream($stream);
+            $length = $response->header('Content-Length');
+            if ($length !== '' && (! ctype_digit($length) || (int) $length !== strlen($body))) {
+                throw new RuntimeException('Leitura incompleta do calendário.');
+            }
+
+            return $body;
         } finally {
             $stream->close();
         }

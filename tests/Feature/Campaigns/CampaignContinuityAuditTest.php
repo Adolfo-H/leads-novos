@@ -80,6 +80,19 @@ function ecAudit03Imap(): void
     config()->set('campaign_mail.imap_stale_minutes', 15);
 }
 
+function ecAudit03Cursor(string $syncedAt): EmailCampaignInboxCursor
+{
+    $cursor = EmailCampaignInboxCursor::query()->create([
+        'mailbox' => 'box@example.test', 'uid_validity' => '12345', 'last_uid' => 10,
+    ]);
+    // Store the explicit instant as CampaignInbox does, then read the DB value.
+    DB::table('email_campaign_inbox_cursors')->where('id', $cursor->id)->update([
+        'last_synced_at' => $syncedAt,
+    ]);
+
+    return $cursor->refresh();
+}
+
 it('prioritizes the direct parent over older commercial references', function (): void {
     $old = ecAudit03Recipient(ecAudit03Campaign(), 'client@example.test', 'a-old@example.test');
     $new = ecAudit03Recipient(ecAudit03Campaign(), 'client@example.test', 'z-new+round_2@example.test');
@@ -132,11 +145,9 @@ it('never converts a replayed tracked test into a commercial reply', function ()
 it('preserves the incremental cursor during historical recovery even with a higher UID', function (): void {
     ecAudit03Imap();
     $recipient = ecAudit03Recipient(ecAudit03Campaign(), 'client@example.test', 'historical@example.test');
-    $cursor = EmailCampaignInboxCursor::query()->create([
-        'mailbox' => 'box@example.test', 'uid_validity' => '12345', 'last_uid' => 10,
-        'last_synced_at' => now()->subHour(),
-    ]);
+    $cursor = ecAudit03Cursor(now('UTC')->subHour()->toIso8601String());
     $before = $cursor->getRawOriginal('last_synced_at');
+    expect(app(CampaignImapHealth::class)->snapshot()['state'])->toBe('stale');
     expect(app(CampaignInbox::class)->import('box@example.test', ecAudit03Batch([ecAudit03Message('<'.$recipient->message_id.'>')]), true))->toBe(1)
         ->and($cursor->fresh()->last_uid)->toBe(10)
         ->and($cursor->fresh()->getRawOriginal('last_synced_at'))->toBe($before)
@@ -148,10 +159,8 @@ it('preserves the incremental cursor during historical recovery even with a high
 
 it('does not mark a partial incremental batch healthy and does not let backfill refresh it', function (): void {
     ecAudit03Imap();
-    $cursor = EmailCampaignInboxCursor::query()->create([
-        'mailbox' => 'box@example.test', 'uid_validity' => '12345', 'last_uid' => 10,
-        'last_synced_at' => now('UTC'),
-    ]);
+    $cursor = ecAudit03Cursor(now('UTC')->toIso8601String());
+    expect(app(CampaignImapHealth::class)->snapshot()['state'])->toBe('healthy');
     $inbox = app(CampaignInbox::class);
     $inbox->import('box@example.test', ecAudit03Batch([], 70) + ['has_more' => true]);
     expect($cursor->fresh()->last_uid)->toBe(70)
@@ -190,10 +199,7 @@ it('revalidates global uncertain sends and known replies even after a followup d
 
 it('reaches a due automatic plan beyond the first fifteen future plans', function (): void {
     ecAudit03Imap();
-    EmailCampaignInboxCursor::query()->create([
-        'mailbox' => 'box@example.test', 'uid_validity' => '12345', 'last_uid' => 10,
-        'last_synced_at' => now(),
-    ]);
+    ecAudit03Cursor(now('UTC')->toIso8601String());
     config()->set('campaign_mail.enabled', true);
     config()->set('campaign_mail.live_enabled', true);
     config()->set('campaign_mail.auto_followups_enabled', true);
@@ -208,6 +214,8 @@ it('reaches a due automatic plan beyond the first fifteen future plans', functio
         $lastId = $planner->create($manager, $root, 'Retomada', 3, 'Segundo contato', 'Mensagem fictícia de retorno.', true, 1);
         DB::table('email_campaign_sequences')->where('id', $lastId)->update(['send_time_local' => null]);
     }
+    expect(app(CampaignImapHealth::class)->snapshot()['state'])->toBe('healthy')
+        ->and(app(CampaignAutomaticFollowups::class)->isReady())->toBeTrue();
     expect(app(CampaignAutomaticFollowups::class)->tick())->toBe(1)
         ->and(DB::table('email_campaign_sequences')->where('id', $lastId)->value('status'))->toBe('finished')
         ->and(EmailCampaign::query()->where('status', 'running')->count())->toBe(1);

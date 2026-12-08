@@ -2,8 +2,9 @@
 
 ## Inicialização de rotina
 
-`bash start.sh` sobe Laravel e suas dependências com `--no-recreate`, inicia
-workers e scheduler de background e imprime o estado de saúde dos serviços.
+`bash start.sh` sobe Laravel e suas dependências com `--no-recreate`, confere
+o namespace de views do Docker, inicia workers e scheduler de background e
+imprime o estado de saúde dos serviços. Não limpa caches em boot de rotina.
 `receita-data` é opcional para o boot do Laravel: se não houver release ativa,
 seu healthcheck pode permanecer indisponível sem derrubar a aplicação.
 
@@ -17,7 +18,7 @@ ambiente local autorizado.
 Após o primeiro ciclo do scheduler, consulte saúde e contagens agregadas:
 
 ```bash
-docker compose exec -T laravel.test php artisan ops:health
+docker compose exec -T -u sail -w /var/www/html laravel.test php artisan ops:health
 ```
 
 O comando mostra heartbeats recentes do scheduler e dos workers padrão e
@@ -82,8 +83,12 @@ confirme que não há jobs SMTP incertos. Faça drain gracioso dos workers e
 scheduler, aguarde os jobs em execução concluírem e pare-os sem limpar filas.
 O script recusa atualização enquanto qualquer worker/scheduler estiver ativo,
 exige worktree limpo e backup legível fora do repositório, entra em manutenção,
-instala dependências com lockfile e reinicia somente Laravel. Se uma etapa
-falhar, tenta retirar Laravel do modo de manutenção e reporta falha.
+instala dependências com lockfile como `sail`, confere o namespace de views
+e limpa apenas artefatos compilados antes de liberar a aplicação. Recusa
+manutenção preexistente. Se uma etapa falhar após iniciar a manutenção e
+antes de liberar o sistema, preserva a manutenção e exige revisão/rollback
+manual. Não inicia workers em caso de falha. Uma falha após `artisan up`
+(por exemplo no restart/healthcheck) requer diagnóstico; não é rollback.
 
 Exemplos de autorização explícita (não executados automaticamente):
 
@@ -124,3 +129,48 @@ middleware `hubspot.signature`; não publique esse endpoint pelo gateway de
 descadastro nem altere `APP_URL` para apontar ao túnel. Uma exposição externa
 do webhook exige ingress HTTPS separado, revisão de assinatura e autorização
 operacional.
+
+
+## Cache de views por ambiente (Auditoria 08)
+
+Blade e Livewire usam `storage/framework/views-runtime/runtime-<hash do base_path>`
+por padrão. WSL e Docker não compartilham o mesmo namespace de compilação.
+`VIEW_COMPILED_PATH` continua sendo uma opção do Laravel, mas a conferência
+operacional exige o namespace padrão; uma substituição personalizada precisa
+ser revisada explicitamente. Não altere `.env` automaticamente.
+
+Diagnóstico somente leitura no Docker:
+
+```bash
+docker compose exec -T -u sail -w /var/www/html laravel.test php tools/ops/check-view-runtime.php
+```
+
+Em janela de manutenção coordenada, sem requisições nem processos usando
+artefatos antigos, limpe a configuração compilada exclusivamente no container:
+
+```bash
+docker compose exec -T -u sail -w /var/www/html laravel.test php artisan config:clear
+docker compose exec -T -u sail -w /var/www/html laravel.test php tools/ops/check-view-runtime.php
+```
+
+Somente se o diagnóstico passar e houver necessidade de recompilar views, use
+`docker compose exec -T -u sail -w /var/www/html laravel.test php artisan view:clear`.
+Esse comando atua sobre o namespace atual. Não apague automaticamente os
+artefatos legados na raiz, não execute `optimize:clear`/`cache:clear` e não
+compile configuração/rotas/views operacionais no host. A separação de views
+não separa os demais caches de bootstrap, Redis ou sessões. Valide as telas
+autenticadas no navegador após a atualização e retome somente processos já
+autorizados. Se o diagnóstico falhar, revise antes de continuar; não force
+permissões globais nem execute como root.
+
+## Inventário de manutenção (somente leitura)
+
+```bash
+python3 tools/ops/inventory.py
+```
+
+O inventário usa apenas metadados dos blobs Git de HEAD. Nomes versionados e
+blobs iguais são candidatos à revisão, não prova de código morto ou duplicação
+semântica. Nenhum arquivo é excluído, movido, staged ou lido do ambiente privado.
+Comandos manuais, migrations históricas, scripts de restauração, fixtures e
+referências dinâmicas devem ser revisados antes de qualquer remoção.

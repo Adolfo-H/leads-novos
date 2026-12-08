@@ -46,6 +46,9 @@ jobs:
       - name: Run WhatsApp classifier tests (offline)
         run: node --test integrations/whatsapp-web/tests/presence-classifier.test.mjs
 
+      - name: Run frontend DOM regression tests (offline)
+        run: node --test tests/frontend/*.test.mjs
+
       - name: Setup Application
         run: composer setup
 

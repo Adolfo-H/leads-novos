@@ -4,9 +4,9 @@
 (function () {
   'use strict';
   if (window.ProspectorDarkA2415) { window.ProspectorDarkA2415.refresh(); return; }
-  const cache = new WeakMap();
-  const active = new Set();
-  let raf = 0;
+  const runtime = window.EcDarkRuntime;
+  if (!runtime) return;
+  let painted = 0;
   const P = {
     panel: {'background-color':'#181d22','background-image':'none','border-color':'#40505a','color':'#f2f7f9'},
     raised: {'background-color':'#22292f','background-image':'none','border-color':'#40505a','color':'#f2f7f9'},
@@ -73,45 +73,7 @@
     }
   ];
 
-  function isDark() {
-    const html = document.documentElement;
-    return html.classList.contains('dark') &&
-      html.dataset.ecAppearance !== 'light' && html.dataset.ecAppearance !== 'system';
-  }
-  function force(el, changes) {
-    if (!el || !el.isConnected) return;
-    let props = cache.get(el);
-    if (!props) { props = new Map(); cache.set(el, props); }
-    for (const [key, value] of Object.entries(changes)) {
-      if (!props.has(key)) props.set(key, {
-        value: el.style.getPropertyValue(key),
-        priority: el.style.getPropertyPriority(key)
-      });
-      if (el.style.getPropertyValue(key) !== value || el.style.getPropertyPriority(key) !== 'important') {
-        el.style.setProperty(key, value, 'important');
-      }
-    }
-    active.add(el);
-  }
-  function restore() {
-    for (const el of active) {
-      if (!el.isConnected) { cache.delete(el); continue; }
-      const original = cache.get(el);
-      if (!original) continue;
-      for (const [key, previous] of original) {
-        if (previous.value) el.style.setProperty(key, previous.value, previous.priority);
-        else el.style.removeProperty(key);
-      }
-      cache.delete(el);
-    }
-    active.clear();
-  }
-  function paint() {
-    raf=0;
-    if (!isDark()) { if (active.size) restore(); return; }
-    for (const node of active) {
-      if (!node.isConnected) { active.delete(node); cache.delete(node); }
-    }
+  function collect(force) {
     for (const group of groups) {
       let roots=[];
       try { roots=document.querySelectorAll(group.root); } catch (e) { continue; }
@@ -129,22 +91,7 @@
       for (const cell of row.querySelectorAll('td')) force(cell, {'background-color':'transparent','background-image':'none'});
     }
   }
-  function refresh() { if (!raf) raf=requestAnimationFrame(paint); }
-  const observer=new MutationObserver(refresh);
-  function start() {
-    observer.observe(document.documentElement, {
-      subtree:true, childList:true, attributes:true,
-      attributeFilter:['class','checked','aria-selected','aria-pressed','data-ec-appearance']
-    });
-    refresh();
-  }
-  document.addEventListener('livewire:navigated',refresh);
-  document.addEventListener('livewire:updated',refresh);
-  document.addEventListener('change',refresh,true);
-  document.addEventListener('click',refresh,true);
-  window.addEventListener('ec-appearance-changed',refresh);
-  window.addEventListener('pageshow',refresh);
-  document.addEventListener('DOMContentLoaded',refresh);
-  window.ProspectorDarkA2415={refresh,version:'A24.15',check:()=>{paint();return{dark:isDark(),painted:active.size};}};
-  start();
+  // Shared runtime handles livewire:navigated and restores stale styles.
+  runtime.register('a2415', 20, collect, (_dark, count) => { painted = count; });
+  window.ProspectorDarkA2415={refresh:runtime.refresh,version:'A24.15.1',check:()=>{runtime.flush();return{dark:runtime.isDark(),painted};}};
 })();

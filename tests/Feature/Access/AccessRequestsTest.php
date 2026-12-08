@@ -180,3 +180,44 @@ it('allows the approver to revoke an unused invitation', function (): void {
     ])->assertSessionHasErrors('invitation');
     expect(User::query()->where('email', 'candidato24@example.org')->exists())->toBeFalse();
 });
+
+it('does not activate a token at the exact expiry instant', function (): void {
+    $this->travelTo(now()->startOfSecond());
+    $token = str_repeat('a', 64);
+    AccountAccessRequest::query()->create([
+        'name' => 'Convite no limite', 'email' => 'limite@example.test', 'company' => 'Teste',
+        'status' => 'approved', 'consent_at' => now(),
+        'invitation_token_hash' => hash('sha256', $token), 'invitation_expires_at' => now(),
+    ]);
+    $this->get(route('access.invitation.show', ['token' => $token]))->assertOk()->assertSee('Este link não está disponível');
+    $this->post(route('access.invitation.activate', ['token' => $token]), [
+        'password' => 'UmaSenhaSuperSegura!2026', 'password_confirmation' => 'UmaSenhaSuperSegura!2026',
+    ])->assertSessionHasErrors('invitation');
+    expect(User::query()->where('email', 'limite@example.test')->exists())->toBeFalse();
+});
+
+it('blocks a consumed invitation even if legacy status and hash remained approved', function (): void {
+    $token = str_repeat('b', 64);
+    AccountAccessRequest::query()->create([
+        'name' => 'Convite consumido', 'email' => 'consumido@example.test', 'company' => 'Teste',
+        'status' => 'approved', 'consent_at' => now(), 'activated_at' => now()->subMinute(),
+        'invitation_token_hash' => hash('sha256', $token), 'invitation_expires_at' => now()->addHour(),
+    ]);
+    $this->get(route('access.invitation.show', ['token' => $token]))->assertOk()->assertSee('Este link não está disponível');
+    $this->post(route('access.invitation.activate', ['token' => $token]), [
+        'password' => 'UmaSenhaSuperSegura!2026', 'password_confirmation' => 'UmaSenhaSuperSegura!2026',
+    ])->assertSessionHasErrors('invitation');
+    expect(User::query()->where('email', 'consumido@example.test')->exists())->toBeFalse();
+});
+
+it('marks invitation pages as non-cacheable and suppresses referrer credentials', function (): void {
+    $token = str_repeat('c', 64);
+    AccountAccessRequest::query()->create([
+        'name' => 'Convite válido', 'email' => 'privado@example.test', 'company' => 'Teste',
+        'status' => 'approved', 'consent_at' => now(),
+        'invitation_token_hash' => hash('sha256', $token), 'invitation_expires_at' => now()->addHour(),
+    ]);
+    $response = $this->get(route('access.invitation.show', ['token' => $token]))->assertOk()
+        ->assertSee('Ative sua conta')->assertHeader('Referrer-Policy', 'no-referrer');
+    expect($response->headers->get('Cache-Control'))->toContain('no-store')->toContain('private');
+});

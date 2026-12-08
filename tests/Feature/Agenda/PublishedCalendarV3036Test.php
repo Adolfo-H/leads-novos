@@ -194,3 +194,32 @@ it('separates agenda operation budgets without removing the sync rate limit', fu
     expect(DB::table('ec_agenda_accounts')->count())->toBe(0);
     Http::assertNothingSent();
 });
+
+it('preserves the previous calendar on partial or length-divergent HTTP responses', function (int $status, array $headers): void {
+    $owner = User::factory()->create();
+    $url = 'https://outlook.live.com/owa/calendar/test/partial-test/calendar.ics';
+    app(PublishedCalendarV3036::class)->connect($owner->id, 'Agenda teste', $url);
+    $account = DB::table('ec_agenda_accounts')->first();
+    $calendar = DB::table('ec_agenda_calendars')->first();
+    DB::table('ec_agenda_calendars')->where('id', $calendar->id)->update(['sharing' => 'details']);
+    $now = CarbonImmutable::now('UTC')->addHour();
+    $body = icsFixtureV3036("BEGIN:VEVENT\nUID:event-audit07\nDTSTAMP:".$now->format('Ymd\THis\Z')."\nDTSTART:".$now->format('Ymd\THis\Z')."\nDTEND:".$now->addHour()->format('Ymd\THis\Z')."\nSUMMARY:Preservar evento\nEND:VEVENT");
+    $empty = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Prospector test//PT\r\nEND:VCALENDAR\r\n";
+    Http::fake([$url => Http::sequence()->push($body, 200)->push($empty, $status, $headers)->push($empty, 200)]);
+    $agenda = app(TeamAgendaV3035::class);
+    $agenda->sync((int) $account->id, $owner->id);
+    expect(DB::table('ec_agenda_events')->count())->toBe(1);
+    $previous = DB::table('ec_agenda_events')->first();
+    expect(fn () => $agenda->sync((int) $account->id, $owner->id))->toThrow(RuntimeException::class);
+    expect(DB::table('ec_agenda_events')->count())->toBe(1)
+        ->and(DB::table('ec_agenda_events')->first()->id)->toBe($previous->id)
+        ->and((bool) DB::table('ec_agenda_calendars')->where('id', $calendar->id)->value('sync_failed'))->toBeTrue();
+    // A genuinely complete, empty calendar still removes the old imported copies.
+    $agenda->sync((int) $account->id, $owner->id);
+    expect(DB::table('ec_agenda_events')->count())->toBe(0)
+        ->and((bool) DB::table('ec_agenda_calendars')->where('id', $calendar->id)->value('sync_failed'))->toBeFalse();
+})->with([
+    'partial status' => [206, []],
+    'unexpected range' => [200, ['Content-Range' => 'bytes 0-79/1000']],
+    'wrong length' => [200, ['Content-Length' => '9999']],
+]);
