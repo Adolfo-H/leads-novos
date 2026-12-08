@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  if (window.EcDarkFixV71 && window.EcDarkFixV71.version === 'A24.9') {
+  if (window.EcDarkFixV71 && window.EcDarkFixV71.version === 'A24.9.1') {
     window.EcDarkFixV71.refresh();
     return;
   }
@@ -22,9 +22,8 @@
     accent: '#9ce9da', chip: '#1c4038', chipInk: '#c3f9ec',
     chipLine: '#3e7d6e', success: '#d1fff2'
   };
-  const cache = new WeakMap();
-  const active = new Set();
-  let frame = null;
+  const runtime = window.EcDarkRuntime;
+  if (!runtime) return;
   let runCount = 0;
   let lastReport = null;
   const rules = [];
@@ -97,50 +96,7 @@
   rule('manager', '.ecgm62-distribution .ecgm-distribution-preview, .ecgm62-distribution .ecgm61-panel-heading, .ecgm62-distribution .ecgm61-table-wrap, .ecgm62-distribution .ecgm61-preview-stats, .ecgm62-distribution .ecgm-preview-note, .ecgm62-confirm-dialog', PANEL);
   rule('manager', '.ecgm62-dist-footer button.ecgm62-btn:not(.ecgm62-btn--primary)', RAISED);
 
-  function isDark() {
-    const html = document.documentElement;
-    // Flux e V65 podem executar em ordens diferentes no wire:navigate.
-    // Evita dependencia de um atributo que pode estar temporariamente ausente.
-    return html.classList.contains('dark') &&
-      html.getAttribute('data-ec-appearance') !== 'light' &&
-      html.getAttribute('data-ec-appearance') !== 'system';
-  }
-
-  function applyTo(node, declarations) {
-    if (!node || !node.isConnected) return;
-    let props = cache.get(node);
-    if (!props) {
-      props = new Map();
-      cache.set(node, props);
-    }
-    for (const [key, value] of Object.entries(declarations)) {
-      if (!props.has(key)) {
-        props.set(key, {
-          value: node.style.getPropertyValue(key),
-          priority: node.style.getPropertyPriority(key)
-        });
-      }
-      if (node.style.getPropertyValue(key) !== value || node.style.getPropertyPriority(key) !== 'important') {
-        node.style.setProperty(key, value, 'important');
-      }
-    }
-    active.add(node);
-  }
-
-  function clearStyles() {
-    for (const node of active) {
-      const original = cache.get(node);
-      if (!original) continue;
-      for (const [key, before] of original) {
-        if (before.value) node.style.setProperty(key, before.value, before.priority);
-        else node.style.removeProperty(key);
-      }
-      cache.delete(node);
-    }
-    active.clear();
-  }
-
-  function paintSelected(root) {
+  function paintSelected(root, applyTo) {
     for (const node of root.querySelectorAll('.rf-list-panel .rf-lead-row')) {
       const inner = node.querySelector('.lv13-lead-line');
       const checkbox = node.querySelector('.lv13-check input[type="checkbox"]');
@@ -157,16 +113,7 @@
     }
   }
 
-  function paint() {
-    frame = null;
-    if (!isDark()) {
-      if (active.size) clearStyles();
-      lastReport = {mode: 'other', styled: 0, selected: 0, whiteSurfaces: 0};
-      return;
-    }
-    for (const node of active) {
-      if (!node.isConnected) { active.delete(node); cache.delete(node); }
-    }
+  function collect(applyTo) {
     const roots = {leads: document.querySelector(S.leads), manager: document.querySelector(S.manager)};
     for (const [group, selector, declaration] of rules) {
       const root = roots[group];
@@ -175,7 +122,14 @@
       try { nodes = root.querySelectorAll(selector); } catch (err) { continue; }
       for (const node of nodes) applyTo(node, declaration);
     }
-    if (roots.leads) paintSelected(roots.leads);
+    if (roots.leads) paintSelected(roots.leads, applyTo);
+  }
+
+  function reportPaint(dark, count) {
+    if (!dark) {
+      lastReport = {mode: 'other', styled: 0, selected: 0, whiteSurfaces: 0};
+      return;
+    }
     runCount++;
     const white = [];
     const check = [
@@ -193,37 +147,18 @@
       }
     }
     lastReport = {
-      mode: 'dark', styled: active.size, runs: runCount,
+      mode: 'dark', styled: count, runs: runCount,
       selected: document.querySelectorAll('.leads-rf .lv13-lead-line.is-selected, .leads-rf .rf-lead-row:has(.lv13-check input:checked)').length,
       whiteSurfaces: white.length,
       whiteSelectors: white
     };
   }
 
-  function schedule() {
-    if (frame !== null) return;
-    frame = requestAnimationFrame(paint);
-  }
-  const observer = new MutationObserver(schedule);
-  observer.observe(document.documentElement, {
-    subtree: true,
-    childList: true,
-    attributes: true,
-    attributeFilter: ['class', 'style', 'data-ec-appearance', 'aria-pressed', 'aria-checked', 'checked']
-  });
-  // Atualizacao de checkboxes via x-model nem sempre modifica o atributo checked.
-  document.addEventListener('change', schedule, true);
-  document.addEventListener('input', schedule, true);
-  document.addEventListener('click', schedule, true);
-  document.addEventListener('livewire:navigated', schedule);
-  document.addEventListener('livewire:updated', schedule);
-  window.addEventListener('ec-appearance-changed', schedule);
-  window.addEventListener('pageshow', schedule);
-  document.addEventListener('DOMContentLoaded', schedule);
+  // Shared runtime handles livewire:navigated and other lifecycle events.
+  runtime.register('v71', 10, collect, reportPaint);
   window.EcDarkFixV71 = {
-    version: 'A24.9', refresh: schedule,
+    version: 'A24.9.1', refresh: runtime.refresh,
     report: () => lastReport,
-    check: () => {paint(); return lastReport;}
+    check: () => { runtime.flush(); return lastReport; }
   };
-  schedule();
 })();

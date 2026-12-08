@@ -61,16 +61,23 @@ final class ProposalPdfCopyV3030
         return $resolved;
     }
 
+    /** Validate and normalize the name without touching the destination filesystem. */
+    public static function pdfStem(string $originalName): string
+    {
+        if (str_contains($originalName, '/') || str_contains($originalName, '\\') || ! str_ends_with(strtolower($originalName), '.pdf')) {
+            throw new RuntimeException('Nome do PDF inválido.');
+        }
+
+        return self::segment(substr($originalName, 0, -4), 145);
+    }
+
     /** @return array{file:string, created:bool} */
     public static function put(string $folder, string $originalName, string $bytes, string $sha): array
     {
         if (! preg_match('/^[a-f0-9]{64}$/D', $sha) || ! hash_equals($sha, hash('sha256', $bytes)) || ! str_starts_with($bytes, '%PDF-')) {
             throw new RuntimeException('PDF original não passou na conferência de integridade.');
         }
-        if (str_contains($originalName, '/') || str_contains($originalName, '\\') || ! str_ends_with(strtolower($originalName), '.pdf')) {
-            throw new RuntimeException('Nome do PDF inválido.');
-        }
-        $stem = self::segment(substr($originalName, 0, -4), 145);
+        $stem = self::pdfStem($originalName);
         // Never overwrite an existing PDF. A different content with the same name receives a stable hash suffix.
         foreach ([$stem.'.pdf', $stem.'__'.substr($sha, 0, 16).'.pdf'] as $name) {
             $target = $folder.DIRECTORY_SEPARATOR.$name;

@@ -128,3 +128,42 @@ it('não exporta histórico ou rascunho', function (): void {
     }
     Http::assertNothingSent();
 });
+
+it('preflights all official PDF names before creating any OneDrive copy', function (): void {
+    $root = sys_get_temp_dir().'/ec3030-audit07-'.Str::random(12);
+    File::ensureDirectoryExists($root);
+    try {
+        config(['proposal_onedrive_v3030.enabled' => true, 'proposal_onedrive_v3030.root' => $root]);
+        $p = v3030Record();
+        v3030Pdf($p, '%PDF-1.4 individual fixture');
+        $bytes = '%PDF-1.4 consolidated fixture';
+        $path = 'proposals/'.$p->public_id.'/consolidated.pdf';
+        Storage::disk('local')->put($path, $bytes);
+        $p->documents()->create(['kind' => 'consolidated_pdf', 'storage_path' => $path, 'original_name' => '../invalid.pdf', 'mime' => 'application/pdf', 'sha256' => hash('sha256', $bytes), 'bytes' => strlen($bytes)]);
+        $actor = v3030Actor();
+        expect(fn () => app(ProposalOneDriveV3030::class)->copy($actor, $p))->toThrow(RuntimeException::class, 'Nome do PDF inválido.');
+        expect(File::directories($root))->toBe([]);
+        expect(Storage::disk('local')->exists($path))->toBeTrue();
+    } finally {
+        File::deleteDirectory($root);
+    }
+});
+
+it('blocks OneDrive copying a valid PDF referenced outside its own proposal folder', function (): void {
+    $root = sys_get_temp_dir().'/ec3030-audit07-'.Str::random(12);
+    File::ensureDirectoryExists($root);
+    try {
+        config(['proposal_onedrive_v3030.enabled' => true, 'proposal_onedrive_v3030.root' => $root]);
+        $p = v3030Record();
+        $bytes = '%PDF-1.4 another proposal fixture';
+        $path = 'proposals/'.Str::uuid().'/official.pdf';
+        Storage::disk('local')->put($path, $bytes);
+        $p->documents()->create(['kind' => 'proposal_pdf', 'service' => 'LICENCIAMENTO', 'storage_path' => $path, 'original_name' => 'official.pdf', 'mime' => 'application/pdf', 'sha256' => hash('sha256', $bytes), 'bytes' => strlen($bytes)]);
+        $actor = v3030Actor();
+        expect(fn () => app(ProposalOneDriveV3030::class)->copy($actor, $p))->toThrow(RuntimeException::class, 'Documento fora dos limites de cópia de PDFs oficiais.');
+        expect(File::directories($root))->toBe([]);
+        expect(Storage::disk('local')->exists($path))->toBeTrue();
+    } finally {
+        File::deleteDirectory($root);
+    }
+});

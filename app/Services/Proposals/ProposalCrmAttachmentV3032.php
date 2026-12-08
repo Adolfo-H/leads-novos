@@ -180,7 +180,7 @@ final class ProposalCrmAttachmentV3032
         $path = (string) $doc->storage_path;
         $sha = strtolower((string) $doc->sha256);
         $size = (int) $doc->bytes;
-        if ($doc->service !== $service || $doc->mime !== 'application/pdf' || ! preg_match('/^[A-Za-z0-9_-]{1,180}\.pdf$/iD', $name) || ! str_starts_with($path, 'proposals/') || str_contains($path, '..') || str_contains($path, '\\') || $size < 1 || $size > self::MAX_BYTES || ! preg_match('/^[a-f0-9]{64}$/D', $sha)) {
+        if ($doc->service !== $service || $doc->mime !== 'application/pdf' || ! preg_match('/^[A-Za-z0-9_-]{1,180}\.pdf$/iD', $name) || ! str_starts_with($path, 'proposals/'.$public.'/') || str_contains($path, '..') || str_contains($path, '\\') || $size < 1 || $size > self::MAX_BYTES || ! preg_match('/^[a-f0-9]{64}$/D', $sha)) {
             throw new DomainException('Metadados do PDF oficial não conferem.');
         }
         $disk = Storage::disk('local');

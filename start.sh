@@ -189,14 +189,12 @@ docker exec --user sail --workdir /var/www/html \
     "$APP_CONTAINER" php artisan about >/dev/null
 
 
-echo "4/7  Limpando somente artefatos compilados..."
+echo "4/7  Conferindo namespace de views sem limpar caches..."
 
-# NÃO executar optimize:clear/cache:clear: podem remover locks,
-# rate limits e outras chaves compartilhadas enquanto jobs rodam.
-for COMMAND in config:clear route:clear view:clear event:clear; do
-    docker exec --user sail --workdir /var/www/html \
-        "$APP_CONTAINER" php artisan "$COMMAND" >/dev/null
-done
+# Startup pode ocorrer com requisicoes e workers ativos. A limpeza de
+# artefatos e reservada a uma janela de manutencao, nunca ao boot rotineiro.
+docker exec --user sail --workdir /var/www/html \
+    "$APP_CONTAINER" php tools/ops/check-view-runtime.php
 
 
 echo "5/7  Iniciando fila e scheduler..."

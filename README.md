@@ -12,9 +12,9 @@ Instalar dependências: `composer install`
 
 Criar ambiente: `cp .env.example .env`
 
-Gerar chave: `php artisan key:generate`
-
 Subir containers: `./vendor/bin/sail up -d`
+
+Gerar chave **somente para uma instalação nova**: `./vendor/bin/sail artisan key:generate`
 
 Executar migrations: `./vendor/bin/sail artisan migrate`
 
@@ -94,7 +94,9 @@ O recálculo só grava com `--apply`, exige `--reason` e permanece sujeito à ap
 
 ## Qualidade
 
-Validação PHP completa: `./vendor/bin/sail composer ci:check`
+Validação completa em cópia isolada: `bash scripts/ci/quality-gate.sh --worktree`
+
+Não execute a suíte de testes ou o Artisan diretamente no worktree operacional pelo WSL. A configuração e os caches compilados podem conter caminhos absolutos de outro ambiente. Consulte `tools/ops/README.md` para diagnóstico e manutenção.
 
 Validação de diff: `git diff --check`
 

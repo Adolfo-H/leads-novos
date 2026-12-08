@@ -87,8 +87,9 @@ function v3027Issued(User $actor, bool $waived = false): EcProposal
         'license_setup_waived' => $waived, 'license_setup_reason' => $waived ? 'Reativação' : null, 'crm_publish' => true, 'validity_days' => 30, 'payment_days' => 10,
     ]);
     $pdf = '%PDF-1.4 documento simulado';
-    Storage::disk('local')->put('proposals/v3027.pdf', $pdf);
-    $p->documents()->create(['kind' => 'proposal_pdf', 'service' => 'LICENCIAMENTO', 'storage_path' => 'proposals/v3027.pdf', 'original_name' => 'EC_1060.pdf', 'mime' => 'application/pdf', 'sha256' => hash('sha256', $pdf), 'bytes' => strlen($pdf)]);
+    $path = 'proposals/'.$p->public_id.'/v3027.pdf';
+    Storage::disk('local')->put($path, $pdf);
+    $p->documents()->create(['kind' => 'proposal_pdf', 'service' => 'LICENCIAMENTO', 'storage_path' => $path, 'original_name' => 'EC_1060.pdf', 'mime' => 'application/pdf', 'sha256' => hash('sha256', $pdf), 'bytes' => strlen($pdf)]);
 
     return $p;
 }
@@ -542,4 +543,20 @@ it('V3032: bloqueia anexo de mesmo nome com conteúdo divergente sem sobrescreve
     expect(app(ProposalCrmPublisherV3027::class)->publish($actor, $proposal))->toContain('sem conteúdo idêntico');
     expect($remote->filePosts)->toBe(0)->and($remote->notePosts)->toBe(0)->and($remote->dealPosts)->toBe(1);
     expect(DB::table(ProposalCrmPublisherV3027::PUBLICATIONS)->value('state'))->toBe('complete');
+});
+
+it('blocks a HubSpot attachment referenced outside its own proposal folder without changing financial publication', function (): void {
+    config(['proposal_crm_v3027.attach_pdf' => true]);
+    $actor = v3027Actor();
+    $proposal = v3027Issued($actor, true);
+    $bytes = '%PDF-1.4 documento simulado';
+    $path = 'proposals/'.Str::uuid().'/other.pdf';
+    Storage::disk('local')->put($path, $bytes);
+    $proposal->documents()->update(['storage_path' => $path]);
+    v3027CommitTestJournal();
+    $remote = v3027FakePortal();
+    expect(app(ProposalCrmPublisherV3027::class)->publish($actor, $proposal))->toContain('Metadados do PDF oficial não conferem.');
+    expect($remote->filePosts)->toBe(0)->and($remote->notePosts)->toBe(0)->and($remote->dealPosts)->toBe(1);
+    expect(DB::table(ProposalCrmPublisherV3027::PUBLICATIONS)->value('state'))->toBe('complete');
+    expect(Storage::disk('local')->exists($path))->toBeTrue();
 });

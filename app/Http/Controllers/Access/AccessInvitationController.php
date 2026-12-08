@@ -7,9 +7,9 @@ use App\Models\AccountAccessRequest;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rules\Password;
-use Illuminate\View\View;
 
 class AccessInvitationController extends Controller
 {
@@ -22,13 +22,17 @@ class AccessInvitationController extends Controller
         return AccountAccessRequest::query()
             ->where('invitation_token_hash', hash('sha256', $token))
             ->where('status', 'approved')
+            ->whereNull('activated_at')
             ->where('invitation_expires_at', '>', now())
             ->first();
     }
 
-    public function show(string $token): View
+    public function show(string $token): Response
     {
-        return view('access.invitation', ['record' => $this->findValid($token), 'token' => $token]);
+        // The invitation URL is a bearer credential; do not cache or forward it.
+        return response()->view('access.invitation', ['record' => $this->findValid($token), 'token' => $token])
+            ->header('Cache-Control', 'private, no-store')
+            ->header('Referrer-Policy', 'no-referrer');
     }
 
     public function activate(Request $request, string $token): RedirectResponse
@@ -44,8 +48,9 @@ class AccessInvitationController extends Controller
                 ->where('invitation_token_hash', hash('sha256', $token))
                 ->lockForUpdate()->first();
             if ($record === null || $record->status !== 'approved'
+                || $record->activated_at !== null
                 || $record->invitation_expires_at === null
-                || $record->invitation_expires_at->isPast()) {
+                || $record->invitation_expires_at->lte(now())) {
                 return false;
             }
             if (User::query()->whereRaw('LOWER(email) = ?', [$record->email])->exists()) {

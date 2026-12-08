@@ -38,6 +38,10 @@ final class ProposalOneDriveV3030
         if ($services === [] || count($actual) !== count($services) || array_diff($services, $actual) !== [] || $docs->where('kind', 'consolidated_pdf')->count() > 1) {
             throw new RuntimeException('Conjunto de PDFs oficiais incompleto ou ambíguo.');
         }
+        $public = (string) $proposal->public_id;
+        if (! preg_match('/^[a-f0-9-]{36}$/iD', $public)) {
+            throw new RuntimeException('Identificação oficial da proposta inválida.');
+        }
         $files = [];
         $totalBytes = 0;
         foreach ($docs as $doc) {
@@ -46,9 +50,11 @@ final class ProposalOneDriveV3030
             $sha = strtolower((string) $doc->sha256);
             $size = (int) $doc->bytes;
             $totalBytes += $size;
-            if (! str_starts_with($path, 'proposals/') || str_contains($path, '..') || str_contains($path, '\\') || $size < 1 || $totalBytes > 64 * 1024 * 1024 || $doc->mime !== 'application/pdf') {
+            if (! str_starts_with($path, 'proposals/'.$public.'/') || str_contains($path, '..') || str_contains($path, '\\') || $size < 1 || $totalBytes > 64 * 1024 * 1024 || $doc->mime !== 'application/pdf') {
                 throw new RuntimeException('Documento fora dos limites de cópia de PDFs oficiais.');
             }
+            // Check every filename before creating the company folder or writing any PDF.
+            ProposalPdfCopyV3030::pdfStem($name);
             $disk = Storage::disk('local');
             if (! $disk->exists($path) || $disk->size($path) !== $size) {
                 throw new RuntimeException('Arquivo original não encontrado ou tamanho divergente.');

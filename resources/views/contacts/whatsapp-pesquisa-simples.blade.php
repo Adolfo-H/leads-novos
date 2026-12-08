@@ -90,7 +90,7 @@
 .wa88-item[hidden]{display:none!important}
 .wa89-only{display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer}
 </style>
-<script src="{{ asset('js/ec-whatsapp-selection-v3.js') }}" defer></script>
+<script src="{{ asset('js/ec-whatsapp-selection-v3.js') }}?v=3.1" defer></script>
 <section class="wa88-search" data-wa89-approval="enabled" aria-label="Pesquisa simples de telefones públicos por empresa" data-test="wa88-pesquisa-simples" data-legacy-test="whatsapp-public-company-v11">
     <span class="wa88-kicker">Contatos do Prospector · pesquisa pública</span>
     <h2>Pesquisar WhatsApp de uma empresa específica</h2>

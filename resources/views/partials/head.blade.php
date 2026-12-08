@@ -42,13 +42,14 @@
 <link rel="stylesheet" href="/css/ec-dark-fixes.css?v=68.1" data-ec-dark-fixes="v68">
 <link rel="stylesheet" href="/css/ec-dark-repair.css?v=69.1" data-ec-dark-repair="v69">
 <link rel="stylesheet" href="/css/ec-dark-final.css?v=71.1" data-ec-dark-v71="v71">
-<script defer src="/js/ec-dark-final.js?v=71.1" data-ec-dark-v71-js="v71"></script>
+<script defer src="/js/ec-dark-runtime.js?v=1" data-navigate-track></script>
+<script defer src="/js/ec-dark-final.js?v=71.2" data-ec-dark-v71-js="v71"></script>
 <link rel="stylesheet" href="/css/ec-ui-polish.css?v=72.1" data-ec-ui-polish="v72">
 <link rel="stylesheet" href="/css/ec-ui-dark-workspaces.css?v=73.1" data-ec-ui-dark="v73">
 <link rel="stylesheet" href="/css/ec-ui-dark-components.css?v=74.16" data-ec-ui-dark="v74">
 <link rel="stylesheet" href="/css/ec-tax-regime.css?v=27.1" data-ec-tax-regime="v27">
 <link rel="stylesheet" href="/css/ec-leads-repros.css?v=255.1" data-ec-leads-repro="v255">
-<script defer src="/js/ec-ui-hardfix.js?v=74.16" data-ec-hardfix="A24.16"></script>
+<script defer src="/js/ec-ui-hardfix.js?v=74.17" data-ec-hardfix="A24.16"></script>
 
 {{-- EC_FOLLOWUP_VISIBILITY_V3: visual de programação, sem alterar SMTP. --}}
 @if (request()->routeIs('campaigns.*'))
