@@ -12,12 +12,12 @@
     [data-ec-followup-home="v4"] .ecv6-result-line b { font-size: 15px; color: #075d58; }
     [data-ec-followup-home="v4"] .ecv6-home-result > small { display: block; margin-top: 5px; font-size: 11px; color: #536e78; }
 </style>
-<section class="ecfv3 ecfv4-home" data-ec-followup-home="v4" aria-labelledby="ecfv4-home-title" wire:poll.60s>
+<section id="rd03-planned-rounds" class="ecfv3 ecfv4-home" data-ec-followup-home="v4" aria-labelledby="ecfv4-home-title" wire:poll.60s>
     <header class="ecfv4-home-head">
         <div>
             <span class="ecfv4-overline"><span class="ecfv4-live-dot" aria-hidden="true"></span> ACOMPANHAMENTO DE E-MAILS</span>
             <h2 id="ecfv4-home-title">Próximas rodadas programadas</h2>
-            <p>Somente retornos que ainda serão executados. As rodadas já realizadas ficam agrupadas em Minhas campanhas, acima.</p>
+            <p>Retornos pendentes de execução ou apenas planejados. As rodadas já realizadas ficam agrupadas em Minhas campanhas, acima.</p>
         </div>
         <span class="ecfv4-total">{{ count($ecFv4Home) }} {{ count($ecFv4Home) === 1 ? 'sequência encontrada' : 'sequências encontradas' }}</span>
     </header>
@@ -52,11 +52,15 @@
                     <strong>{{ $ecFv4Row['root_name'] }} · {{ $ecFv4Row['name'] }}</strong>
                     <span class="ecfv4-pill ecfv4-pill--{{ $ecFv4Row['state'] }}">{{ $ecFv4Row['state_label'] }}</span>
                 </div>
+                <div class="rd03-round-audience">
+                    <span>Público potencial</span>
+                    <strong>{{ $ecFv4Row['eligible_count'] !== null ? number_format((int) $ecFv4Row['eligible_count'], 0, ',', '.') . ' destinatário(s) potencialmente elegível(is)' : 'A confirmar' }}</strong>
+                    <small>Elegibilidade sujeita à validação antes do envio.</small>
+                </div>
                 <div class="ecfv4-home-subject"><span>ASSUNTO</span><strong>{{ $ecFv4Row['subject'] }}</strong></div>
                 <div class="ecfv4-home-excerpt"><span>MENSAGEM</span><p>{{ \Illuminate\Support\Str::limit($ecFv4Row['body'], 165) }}</p></div>
                 <p class="ecfv4-home-meta">
                     {{ $ecFv4Row['sent_followups'] }} de {{ $ecFv4Row['max_followups'] }} retorno(s) iniciado(s)
-                    @if ($ecFv4Row['eligible_count'] !== null) · {{ $ecFv4Row['eligible_count'] }} destinatário(s) potencialmente elegível(is) @endif
                 </p>
                 <div class="ecv6-home-result {{ $ecV6FullyAccepted ? 'is-complete' : '' }}" role="status" aria-label="Resultado real da última rodada">
                     <strong>{{ $ecV6Finished ? $ecFv4Row['last_round_number'].'ª rodada — resultado real' : 'Última rodada registrada' }}</strong>

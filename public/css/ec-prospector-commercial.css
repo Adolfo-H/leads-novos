@@ -1,0 +1,109 @@
+/* ExportControl Prospector | RD04 — presentation only, shared RD01 tokens.
+ * All changes are scoped to the six audited proposal/agenda pages. */
+body.ec-app-body .ecp[data-ec-redesign="proposals"] {
+    --ink: var(--rd01-ink); --teal: var(--rd01-teal-text); --mint: var(--rd01-mint);
+    --muted: var(--rd01-muted); --line: var(--rd01-line); --bg: var(--rd01-bg);
+    width: 100%; min-width: 0; max-width: 1600px;
+    font-family: inherit; font-size: 13px; padding: 18px clamp(12px,2vw,28px) 40px;
+    color: var(--rd01-ink);
+}
+body.ec-app-body .ecp[data-ec-redesign="proposals"] .head { margin: 0 0 12px !important; gap: 10px; }
+body.ec-app-body .ecp[data-ec-redesign="proposals"] .head h1 { font-size: clamp(24px,2.4vw,32px) !important; line-height: 1.2; }
+body.ec-app-body .ecp[data-ec-redesign="proposals"] .head p { margin: 5px 0 0; color: var(--rd01-muted); }
+body.ec-app-body .ecp[data-ec-redesign="proposals"] .tabs { margin: 8px 0 14px; gap: 4px; padding-bottom: 8px; }
+body.ec-app-body .ecp[data-ec-redesign="proposals"] .tabs a { min-height: 36px; padding: 7px 12px; color: var(--rd01-muted); }
+body.ec-app-body .ecp[data-ec-redesign="proposals"] .tabs a.active { background: var(--rd01-mint) !important; color: var(--rd01-teal-text) !important; border-color: var(--rd01-line) !important; }
+body.ec-app-body [data-ec-redesign="proposals"] :is(.card,.ecp-panel,.ecp-kpi) { background: var(--rd01-surface) !important; border-color: var(--rd01-line) !important; border-radius: var(--rd01-radius); }
+body.ec-app-body [data-ec-redesign="proposals"] :is(.card,.ecp-panel) { padding: 16px; min-width: 0; }
+body.ec-app-body [data-ec-redesign="proposals"] :is(.cardhead,.ecp-head) { margin-bottom: 12px; gap: 10px; }
+body.ec-app-body [data-ec-redesign="proposals"] :is(.cardhead h2,.ecp-head h2) { font-size: 17px; line-height: 1.35; }
+body.ec-app-body [data-ec-redesign="proposals"] :is(.btn,.ecp-btn) { font-family: inherit; min-height: 36px; }
+body.ec-app-body [data-ec-redesign="proposals"] :is(.btn.primary,.ecp-btn-primary) { background: #008477 !important; color: #fff !important; -webkit-text-fill-color: #fff !important; border-color: #008477 !important; }
+body.ec-app-body [data-ec-redesign="proposals"] :is(.sub,.ecp-sub,.ecp-label) { color: var(--rd01-muted) !important; -webkit-text-fill-color: var(--rd01-muted) !important; }
+body.ec-app-body [data-ec-redesign="proposals"] .rd04-kpi-summary { margin-bottom: 14px; }
+body.ec-app-body [data-ec-redesign="proposals"] :is(.grid.kpis,.ecp-kpis).rd04-kpi-primary { grid-template-columns: repeat(3,minmax(0,1fr)) !important; gap: 10px !important; margin: 0 !important; }
+body.ec-app-body [data-ec-redesign="proposals"] :is(.grid.kpis,.ecp-kpis).rd04-kpi-secondary { grid-template-columns: repeat(3,minmax(0,1fr)) !important; gap: 10px !important; margin: 10px 0 0 !important; }
+body.ec-app-body [data-ec-redesign="proposals"] .rd04-kpi-summary :is(.kpi,.ecp-kpi) { min-width: 0; min-height: 0 !important; padding: 12px 14px !important; text-decoration: none; }
+body.ec-app-body [data-ec-redesign="proposals"] .rd04-kpi-primary :is(.kpi,.ecp-kpi) { border-top: 3px solid var(--rd01-teal) !important; }
+body.ec-app-body [data-ec-redesign="proposals"] .rd04-kpi-summary :is(.kpi,.ecp-kpi) strong { display: block; font-size: clamp(23px,2.1vw,29px) !important; line-height: 1.15; margin: 4px 0; color: var(--rd01-ink) !important; -webkit-text-fill-color: var(--rd01-ink) !important; font-variant-numeric: tabular-nums; }
+body.ec-app-body [data-ec-redesign="proposals"] .rd04-kpi-summary .ecp-kpi-active { box-shadow: inset 0 0 0 1px var(--rd01-teal) !important; }
+body.ec-app-body [data-ec-redesign="proposals"] .rd04-more-kpis { margin-top: 8px; padding: 0 12px; border: 1px solid var(--rd01-line); background: var(--rd01-surface); border-radius: 8px; }
+body.ec-app-body [data-ec-redesign="proposals"] .rd04-more-kpis[open] { padding-bottom: 12px; }
+body.ec-app-body [data-ec-redesign="proposals"] .rd04-more-kpis summary { cursor: pointer; color: var(--rd01-teal-text) !important; font-size: 12px; font-weight: 700; padding: 9px 2px; min-height: 36px; }
+body.ec-app-body [data-ec-redesign="proposals"] .rd04-more-kpis summary span { margin-left: 6px; font-weight: 400; color: var(--rd01-muted); }
+body.ec-app-body [data-ec-redesign="proposals"] :is(.filters,.ecp-filter) { gap: 9px; margin-bottom: 12px; }
+body.ec-app-body [data-ec-redesign="proposals"] :is(.ecp-table,.table-wrap table) :is(th,td) { padding: 9px 11px; vertical-align: middle; }
+body.ec-app-body [data-ec-redesign="proposals"] :is(.ecp-scroll,.table-wrap) { max-width: 100%; overflow-x: auto; }
+body.ec-app-body [data-ec-redesign="proposals"] :is(.ecp-list,.table-wrap table) { font-variant-numeric: tabular-nums; }
+/* Keep the existing draft form, JS bindings and saved-calculation semantics. */
+body.ec-app-body [data-ec-redesign="proposals"] .rd04-create { --c26-ink: var(--rd01-ink); --c26-muted: var(--rd01-muted); --c26-line: var(--rd01-line); --c26-panel: var(--rd01-surface); --c26-input: var(--rd01-surface); --c26-bg: var(--rd01-bg); --c26-teal: var(--rd01-teal-text); --c26-soft: var(--rd01-mint); }
+body.ec-app-body [data-ec-redesign="proposals"] .rd04-create .ec-create26-layout { gap: 14px; }
+body.ec-app-body [data-ec-redesign="proposals"] .rd04-create .ec-create26-progress { padding: 12px; border-radius: var(--rd01-radius); margin-bottom: 14px; }
+body.ec-app-body [data-ec-redesign="proposals"] .rd04-create .ec-create26-section { padding: 18px; scroll-margin-top: calc(var(--ec-topbar-height,64px) + 14px); }
+body.ec-app-body [data-ec-redesign="proposals"] .rd04-create .ec-create26-heading { margin-bottom: 14px; }
+body.ec-app-body [data-ec-redesign="proposals"] .rd04-create .ec-create26-fields { gap: 12px; }
+body.ec-app-body [data-ec-redesign="proposals"] .rd04-create .ec-create26-summary { border-top: 3px solid var(--rd01-teal) !important; padding: 14px; }
+body.ec-app-body [data-ec-redesign="proposals"] .rd04-create .rd04-summary-caption { font-size: 10px; letter-spacing: .08em; font-weight: 750; color: var(--rd01-teal-text); margin-bottom: 9px; }
+body.ec-app-body [data-ec-redesign="proposals"] .rd04-create .ec-create26-aside { top: calc(var(--ec-topbar-height,64px) + 12px); }
+/* Library — visual PDF symbol, not a fabricated preview. */
+body.ec-app-body [data-ec-redesign="proposals"] .rd04-library { grid-template-columns: minmax(0,1fr) minmax(230px,290px); gap: 14px; align-items: start; }
+body.ec-app-body [data-ec-redesign="proposals"] .rd04-library-list { gap: 10px; }
+body.ec-app-body [data-ec-redesign="proposals"] .rd04-model-card { display: grid; grid-template-columns: 70px minmax(0,1fr); gap: 16px; align-items: start; }
+body.ec-app-body [data-ec-redesign="proposals"] .rd04-model-visual { display: grid; place-items: center; align-content: center; gap: 7px; min-height: 92px; padding: 12px 4px; border-radius: 8px; border: 1px solid var(--rd01-line); color: var(--rd01-teal-text); background: var(--rd01-mint); }
+body.ec-app-body [data-ec-redesign="proposals"] .rd04-model-visual span { font-size: 10px; font-weight: 750; letter-spacing: .08em; }
+body.ec-app-body [data-ec-redesign="proposals"] .rd04-model-content { min-width: 0; overflow-wrap: anywhere; }
+/* Pricing and import navigation: anchor links, no hidden validation fields. */
+body.ec-app-body [data-ec-redesign="proposals"] .rd04-section-nav { display: flex; flex-wrap: wrap; gap: 6px; padding: 9px; border: 1px solid var(--rd01-line); border-radius: var(--rd01-radius); background: var(--rd01-surface); margin-bottom: 12px; }
+body.ec-app-body [data-ec-redesign="proposals"] .rd04-section-nav a { text-decoration: none; min-height: 34px; display: inline-flex; align-items: center; padding: 6px 10px; border-radius: 6px; background: var(--rd01-bg); color: var(--rd01-teal-text) !important; font-weight: 700; }
+body.ec-app-body [data-ec-redesign="proposals"] .rd04-section-nav a:first-child { background: var(--rd01-mint); }
+body.ec-app-body [data-ec-redesign="proposals"] :is(#rd04-price-simulation,#rd04-prices,#rd04-tax,#rd04-numbering,#rd04-adjustments) { scroll-margin-top: calc(var(--ec-topbar-height,64px) + 14px); }
+body.ec-app-body [data-ec-redesign="proposals"] .rd04-pricing { gap: 14px; }
+body.ec-app-body [data-ec-redesign="proposals"] .rd04-import .formgrid { gap: 12px; }
+body.ec-app-body [data-ec-redesign="proposals"] .rd04-file-input { padding: 14px; border: 1px dashed var(--rd01-teal); border-radius: 8px; background: var(--rd01-mint); }
+body.ec-app-body [data-ec-redesign="proposals"] .rd04-form-heading { padding-top: 9px; border-top: 1px solid var(--rd01-line); }
+body.ec-app-body [data-ec-redesign="proposals"] .rd04-form-heading h3 { font-size: 14px; margin-bottom: 3px; }
+/* Agenda: one original event tree. Radio buttons only change its presentation. */
+body.ec-app-body .ec-agenda35[data-ec-redesign="agenda"] { --ag-text: var(--rd01-ink); --ag-muted: var(--rd01-muted); --ag-line: var(--rd01-line); --ag-card: var(--rd01-surface); --ag-bg: var(--rd01-bg); --ag-accent: var(--rd01-teal-text); --ag-mint: var(--rd01-mint); --ag-amber: var(--rd01-warning); --ag-warning: var(--rd01-warning-bg); padding: 18px clamp(12px,2vw,28px) 40px; max-width: 1600px; }
+body.ec-app-body [data-ec-redesign="agenda"] h1 { font-size: clamp(24px,2.4vw,32px); }
+body.ec-app-body [data-ec-redesign="agenda"] .rd04-ag-layout { display: grid; grid-template-columns: minmax(0,1fr) minmax(260px,320px); gap: 14px; align-items: start; }
+body.ec-app-body [data-ec-redesign="agenda"] .rd04-ag-side { grid-template-columns: minmax(0,1fr); gap: 12px; }
+body.ec-app-body [data-ec-redesign="agenda"] .rd04-ag-side .ag-panel + .ag-panel { margin-top: 0; }
+body.ec-app-body [data-ec-redesign="agenda"] .ag-panel { padding: 14px; margin-top: 12px; border-radius: var(--rd01-radius); background: var(--rd01-surface) !important; border-color: var(--rd01-line) !important; }
+body.ec-app-body [data-ec-redesign="agenda"] .rd04-ag-view { margin-top: 14px; min-width: 0; }
+body.ec-app-body [data-ec-redesign="agenda"] .rd04-ag-view > input { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+body.ec-app-body [data-ec-redesign="agenda"] .rd04-ag-view > label { display: inline-flex; align-items: center; min-height: 34px; cursor: pointer; margin-right: 4px; padding: 6px 11px; border: 1px solid var(--rd01-line); border-radius: 7px; font-size: 12px; font-weight: 700; background: var(--rd01-surface); color: var(--rd01-muted); }
+body.ec-app-body [data-ec-redesign="agenda"] .rd04-ag-view > input:checked + label { background: var(--rd01-mint); border-color: var(--rd01-teal); color: var(--rd01-teal-text); }
+body.ec-app-body [data-ec-redesign="agenda"] .rd04-ag-view > input:focus-visible + label { outline: 2px solid var(--rd01-focus); outline-offset: 2px; }
+body.ec-app-body [data-ec-redesign="agenda"] #rd04-ag-list:checked ~ .ag-week { grid-template-columns: minmax(0,1fr) !important; gap: 9px; margin-top: 12px; }
+body.ec-app-body [data-ec-redesign="agenda"] #rd04-ag-list:checked ~ .ag-week .ag-day { min-height: 0 !important; }
+body.ec-app-body [data-ec-redesign="agenda"] #rd04-ag-list:checked ~ .ag-week .ag-day-head { justify-content: flex-start; gap: 10px; align-items: center; }
+body.ec-app-body [data-ec-redesign="agenda"] #rd04-ag-list:checked ~ .ag-week .ag-date { font-size: 15px; }
+body.ec-app-body [data-ec-redesign="agenda"] #rd04-ag-list:checked ~ .ag-week .ag-event { display: grid; grid-template-columns: minmax(65px,.8fr) minmax(100px,1.7fr) minmax(70px,1fr); gap: 5px 10px; align-items: baseline; margin: 6px; padding: 9px 11px; min-width: 0; }
+body.ec-app-body [data-ec-redesign="agenda"] #rd04-ag-list:checked ~ .ag-week .ag-event .rd04-ag-title { margin: 0; font-size: 13px; }
+body.ec-app-body [data-ec-redesign="agenda"] #rd04-ag-list:checked ~ .ag-week .ag-event .ag-join { grid-column: 2/-1; justify-self: start; min-height: 34px; margin-top: 2px; padding: 5px 9px; }
+body.ec-app-body [data-ec-redesign="agenda"] #rd04-ag-list:checked ~ .ag-week .ag-event > small:not(.rd04-ag-time,.rd04-ag-owner) { grid-column: 2/-1; }
+body.ec-app-body [data-ec-redesign="agenda"] .rd04-ag-layout:has(#rd04-ag-week:checked) { grid-template-columns: minmax(0,1fr); }
+body.ec-app-body [data-ec-redesign="agenda"] .rd04-ag-layout:has(#rd04-ag-week:checked) .rd04-ag-side { grid-template-columns: repeat(2,minmax(0,1fr)); }
+body.ec-app-body [data-ec-redesign="agenda"] .rd04-ag-layout:has(#rd04-ag-week:checked) .rd04-ag-side .ag-panel { margin-top: 0; }
+body.ec-app-body [data-ec-redesign="agenda"] .ag-event { border-radius: 7px; }
+body.ec-app-body [data-ec-redesign="agenda"] .ag-empty { padding: 8px 11px; }
+body.ec-app-body [data-ec-redesign="agenda"] #ag-conexoes { scroll-margin-top: calc(var(--ec-topbar-height,64px) + 10px); }
+@media (max-width: 1180px) {
+    body.ec-app-body [data-ec-redesign="agenda"] .rd04-ag-layout { grid-template-columns: minmax(0,1fr); }
+    body.ec-app-body [data-ec-redesign="agenda"] .rd04-ag-side { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    body.ec-app-body [data-ec-redesign="agenda"] .rd04-ag-side .ag-panel { margin-top: 0; }
+}
+@media (max-width: 900px) {
+    body.ec-app-body [data-ec-redesign="proposals"] :is(.rd04-library,.rd04-pricing,.rd04-import) { grid-template-columns: minmax(0,1fr) !important; }
+    body.ec-app-body [data-ec-redesign="agenda"] .rd04-ag-side,body.ec-app-body [data-ec-redesign="agenda"] .rd04-ag-layout:has(#rd04-ag-week:checked) .rd04-ag-side { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 600px) {
+    body.ec-app-body [data-ec-redesign="proposals"] :is(.grid.kpis,.ecp-kpis):is(.rd04-kpi-primary,.rd04-kpi-secondary) { grid-template-columns: minmax(0,1fr) !important; gap: 7px !important; }
+    body.ec-app-body [data-ec-redesign="proposals"] .rd04-more-kpis summary span { display: none; }
+    body.ec-app-body [data-ec-redesign="proposals"] .rd04-create .ec-create26-section { padding: 12px; }
+    body.ec-app-body [data-ec-redesign="proposals"] .rd04-model-card { grid-template-columns: 48px minmax(0,1fr); gap: 9px; padding: 12px; }
+    body.ec-app-body [data-ec-redesign="proposals"] .rd04-model-visual { min-height: 70px; }
+    body.ec-app-body [data-ec-redesign="proposals"] .rd04-model-visual svg { width: 24px; height: 30px; }
+    body.ec-app-body [data-ec-redesign="agenda"] #rd04-ag-list:checked ~ .ag-week .ag-event { grid-template-columns: minmax(0,1fr); }
+    body.ec-app-body [data-ec-redesign="agenda"] #rd04-ag-list:checked ~ .ag-week .ag-event > :is(.ag-join,small) { grid-column: 1; }
+}

@@ -2,7 +2,7 @@
 @props(['title' => 'Propostas Comerciais', 'subtitle' => 'Crie, organize e acompanhe propostas da ExportControl.'])
 <x-layouts::app :title="$title ?? 'Propostas Comerciais'">
     @include('proposals.style')
-    <div class="ecp{{ request()->routeIs('proposals.show') ? ' ecp-detail-shell-v3033' : '' }}" data-proposals-exportcontrol="v1">
+    <div class="ecp{{ request()->routeIs('proposals.show') ? ' ecp-detail-shell-v3033' : '' }}" data-proposals-exportcontrol="v1" @if(request()->routeIs('proposals.index', 'proposals.create', 'proposals.edit', 'proposals.templates', 'proposals.pricing', 'proposals.import.page')) data-ec-redesign="proposals" @endif>
         @unless(request()->routeIs('proposals.show'))
         <div class="head">
             <div><span class="eyebrow">PROPOSTAS COMERCIAIS</span><h1>{{ $title ?? 'Propostas Comerciais' }}</h1><p>{{ $subtitle ?? 'Crie, organize e acompanhe propostas da ExportControl.' }}</p></div>

@@ -71,3 +71,9 @@
 
 {{-- Redesign 02: empresas, prospeccao e importacoes. --}}
 <link rel="stylesheet" href="{{ asset('css/ec-prospector-business.css') }}?v=rd02.1" data-navigate-track>
+
+{{-- Redesign 03: apresentacao da central de campanhas. --}}
+<link rel="stylesheet" href="{{ asset('css/ec-prospector-campaigns.css') }}?v=rd03.1" data-navigate-track>
+
+{{-- Redesign 04: propostas e agenda, somente apresentacao. --}}
+<link rel="stylesheet" href="{{ asset('css/ec-prospector-commercial.css') }}?v=rd04.1" data-navigate-track>
