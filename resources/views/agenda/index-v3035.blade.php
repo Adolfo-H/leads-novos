@@ -8,26 +8,31 @@
 .ec-agenda35 .ag-join{display:flex;align-items:center;gap:5px;justify-content:center;color:var(--ag-accent);background:var(--ag-card);border:1px solid var(--ag-line);border-radius:6px;font-weight:700;padding:6px 5px;margin-top:7px;text-decoration:none;font-size:11px;line-height:1.35;overflow-wrap:anywhere}.ec-agenda35 .ag-join svg{flex:none}.ec-agenda35 .ag-join:hover{border-color:var(--ag-accent)}.ec-agenda35 .ag-join:focus-visible,.ec-agenda35 input:focus-visible{outline:2px solid var(--ag-accent);outline-offset:2px}.ec-agenda35 .ag-link-note{margin-top:5px;font-size:10px}.ec-agenda35 .ag-pill{border:1px solid var(--ag-line);border-radius:20px;padding:4px 9px;font-size:11px;color:var(--ag-muted)}.ec-agenda35 .ag-source{display:flex;align-items:center;gap:10px;min-width:0}.ec-agenda35 .ag-source-icon,.ec-agenda35 .ag-avatar{display:inline-flex;align-items:center;justify-content:center;flex:none;width:34px;height:34px;border-radius:9px;background:var(--ag-mint);color:var(--ag-accent);font-weight:700}.ec-agenda35 .ag-source h3{overflow-wrap:anywhere}.ec-agenda35 .ag-account37{border:1px solid var(--ag-line);border-radius:10px;padding:14px;margin-top:12px}.ec-agenda35 .ag-sync-time{margin-top:10px!important}.ec-agenda35 .ag-privacy{display:grid;gap:8px;margin-top:11px}.ec-agenda35 .ag-privacy select{flex:1;min-width:0}.ec-agenda35 .ag-disconnect{margin-top:12px}.ec-agenda35 .ag-disconnect summary{font-size:12px}.ec-agenda35 .ag-footnote{color:var(--ag-muted);font-size:11px;margin-top:12px!important}.ec-agenda35 .ag-member37{display:flex;align-items:center;gap:10px}.ec-agenda35 .ag-avatar{width:30px;height:30px;border-radius:50%;background:var(--ag-bg);color:var(--ag-text)}.ec-agenda35 .ag-add{border:1px dashed var(--ag-line);border-radius:9px;padding:12px;margin-top:14px}.ec-agenda35 .ag-add summary{font-size:13px}.ec-agenda35 .ag-add input:not([type=checkbox]){width:100%;min-width:0;border:1px solid var(--ag-line);border-radius:7px;background:var(--ag-card);color:var(--ag-text);padding:9px}.ec-agenda35 .ag-guide{border-top:1px solid var(--ag-line);padding-top:9px}.ec-agenda35 .ag-guide a{color:var(--ag-accent);font-weight:650;text-decoration:underline}.ec-agenda35 .ag-day{min-height:260px}.ec-agenda35 .ag-event{font-size:12px}.ec-agenda35 .ag-note{font-size:11px}
 @media(max-width:1250px){.ec-agenda35 .ag-day{min-height:180px}}@media(max-width:520px){.ec-agenda35 .ag-day{min-height:0}}
 </style>
-<div class="ec-agenda35" data-agenda-v3035 data-agenda-v3037>
+<div class="ec-agenda35" data-agenda-v3035 data-agenda-v3037 data-ec-redesign="agenda">
     <header class="ag-flex"><div><span class="ag-eyebrow">EXPORTCONTROL · EQUIPE</span><h1>Agenda</h1><p class="ag-sub">Reuniões e compromissos da equipe · horário de Brasília.</p></div><a class="ag-btn ag-primary" href="#ag-conexoes">+ Adicionar agenda</a></header>
     @if(session('agenda_ok'))<div class="ag-note" role="status">{{ session('agenda_ok') }}</div>@endif
     @if(session('agenda_error'))<div class="ag-note ag-alert" role="alert">{{ session('agenda_error') }}</div>@endif
     @if($errors->any())<div class="ag-note ag-alert" role="alert">Confira as informações antes de continuar.</div>@endif
-    <section class="ag-panel" aria-label="Semana da equipe">
+    <div class="rd04-ag-layout">
+    <section class="ag-panel rd04-ag-calendar" aria-label="Semana da equipe">
         <div class="ag-flex"><div><h2>{{ $week->format('d/m/Y') }} – {{ $week->addDays(6)->format('d/m/Y') }}</h2><p class="ag-sub">Visão semanal · {{ config('agenda_v3035.auto_sync') ? 'Atualização automática a cada 15 min' : 'Atualização manual' }}</p></div><div class="ag-actions">
             @if($previous)<a class="ag-btn" aria-label="Semana anterior" href="{{ route('agenda.index',['week'=>$previous,'person'=>$person]) }}">←</a>@endif
             <a class="ag-btn" href="{{ route('agenda.index',['person'=>$person]) }}">Hoje</a>
             @if($next)<a class="ag-btn" aria-label="Próxima semana" href="{{ route('agenda.index',['week'=>$next,'person'=>$person]) }}">→</a>@endif
             <form method="GET" action="{{ route('agenda.index') }}" class="ag-actions"><input type="hidden" name="week" value="{{ $week->format('Y-m-d') }}"><label for="ag-person" class="ag-sub">Responsável</label><select id="ag-person" name="person"><option value="">Toda a equipe</option><option value="{{ $actor->id }}" @selected($person===$actor->id)>Minha agenda</option>@foreach($people as $member)@if((int)$member->id!==$actor->id)<option value="{{ $member->id }}" @selected($person===(int)$member->id)>{{ $member->name }}</option>@endif @endforeach</select><button class="ag-btn" type="submit">Filtrar</button></form>
         </div></div>
-        <div class="ag-week">@foreach($days as $day)<section class="ag-day {{ $day['today']?'ag-today':'' }}"><div class="ag-day-head"><strong>{{ $day['name'] }}</strong><span class="ag-date">{{ $day['date'] }}</span></div>@forelse($day['events'] as $event)<div class="ag-event {{ $event['stale']?'ag-stale':'' }}"><small>{{ $event['time'] }}</small><strong>{{ $event['title'] }}</strong><small>{{ $event['owner'] }}</small>
+        <div class="rd04-ag-view" role="group" aria-label="Visualização da agenda">
+            <input type="radio" name="rd04-ag-layout" id="rd04-ag-list" checked><label for="rd04-ag-list">Lista por dia</label>
+            <input type="radio" name="rd04-ag-layout" id="rd04-ag-week"><label for="rd04-ag-week">Semana</label>
+            <div class="ag-week">@foreach($days as $day)<section class="ag-day {{ $day['today']?'ag-today':'' }}"><div class="ag-day-head"><strong>{{ $day['name'] }}</strong><span class="ag-date">{{ $day['date'] }}</span></div><div class="rd04-ag-events">@forelse($day['events'] as $event)<div class="ag-event {{ $event['stale']?'ag-stale':'' }}"><small class="rd04-ag-time">{{ $event['time'] }}</small><strong class="rd04-ag-title">{{ $event['title'] }}</strong><small class="rd04-ag-owner">{{ $event['owner'] }}</small>
             @if($event['join_url'] !== null)
                 <a class="ag-join" href="{{ $event['join_url'] }}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-label="Entrar na reunião: {{ $event['title'] }}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg>Entrar na reunião</a>
             @elseif($event['link_state'] === 'unavailable')<small class="ag-link-note">Sem link publicado</small>@endif
-            @if($event['stale'])<small>Dados anteriores · atualizar</small>@endif</div>@empty<p class="ag-empty">Sem eventos sincronizados</p>@endforelse</section>@endforeach</div>
+            @if($event['stale'])<small>Dados anteriores · atualizar</small>@endif</div>@empty<p class="ag-empty">Sem eventos sincronizados</p>@endforelse</div></section>@endforeach</div>
+        </div>
         <p class="ag-note">Sem eventos não significa que a pessoa está livre. A consulta usa as agendas compartilhadas, de 30 dias atrás até 90 dias à frente; a cobertura depende do provedor.</p>
     </section>
-    <div class="ag-lower">
+    <aside class="ag-lower rd04-ag-side" aria-label="Conexões e disponibilidade">
         <section class="ag-panel" id="ag-conexoes" aria-label="Minhas conexões">
             <div class="ag-flex"><div><h2>Minhas conexões</h2><p class="ag-sub">Outlook / Teams e Google Agenda, por link ICS.</p></div><span class="ag-pill">{{ $accounts->where('provider','ics')->count() }} conectada(s)</span></div>
             @include('agenda.connect-ics-v3036')
@@ -55,6 +60,7 @@
             @foreach($peopleStatus as $member)<div class="ag-member ag-member37"><span class="ag-avatar" aria-hidden="true">{{ mb_strtoupper(mb_substr($member['name'],0,1)) }}</span><div><strong>{{ $member['name'] }}</strong><p class="ag-sub">{{ $member['state'] }}</p></div></div>@endforeach
             <p class="ag-note">{{ config('agenda_v3035.auto_sync') ? 'Atualização automática habilitada. A rotina consulta os links a cada 15 minutos; mudanças podem demorar no provedor.' : 'Atualização automática desativada. Use Sincronizar agora.' }}</p>
         </section>
+    </aside>
     </div>
 </div>
 </x-layouts::app>

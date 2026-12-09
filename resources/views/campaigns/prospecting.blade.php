@@ -74,7 +74,7 @@
         .ecpi80 .ecpi83-exclusion-row:first-of-type { margin-top:10px; }
         .ecpi80 .ecpi83-restore { font-size:11px;border:1px solid #bcdacf;border-radius:7px;background:#fff;color:#087665;padding:5px 9px;cursor:pointer; }
     </style>
-    <main class="ecpi80">
+    <main class="ecpi80" data-ec-redesign="campaigns-prospecting">
         <div class="ecpi80-header">
             <div class="ecpi80-heading">
                 <h1>Prospecção inteligente</h1>
@@ -99,13 +99,17 @@
             <div class="ecpi80-progress-item {{ $hasAnalysis && $people->total() > 0 ? 'is-current' : '' }}"><span class="ecpi80-progress-number">3</span> Preparar rascunho</div>
         </div>
 
-        <div class="ecpi80-grid" aria-label="Indicadores de elegibilidade">
+        <div class="ecpi80-grid rd03-prospecting-metrics" aria-label="Indicadores de elegibilidade">
             <div class="ecpi80-kpi is-accent"><span>E-mails elegíveis no filtro</span><strong>{{ $hasAnalysis ? number_format($people->total(), 0, ',', '.') : '—' }}</strong><small>Únicos, sem bloqueios conhecidos</small></div>
             <div class="ecpi80-kpi"><span>Destinatários no rascunho</span><strong>{{ $hasAnalysis ? number_format($people->total(), 0, ',', '.') : '—' }}</strong><small>Todos os elegíveis; sem corte artificial de 1.000</small></div>
             <div class="ecpi80-kpi"><span>Aceitos pelo SMTP (histórico)</span><strong>{{ number_format($previousSent, 0, ',', '.') }}</strong><small>Eventos históricos, não pessoas únicas</small></div>
             <div class="ecpi80-kpi"><span>Teto SMTP configurado</span><strong>{{ number_format($smtpPerDay, 0, ',', '.') }}/dia</strong><small>Capacidade cadastrada, não disponibilidade real</small></div>
         </div>
 
+        <div class="rd03-eligibility" aria-label="Critérios de proteção da análise">
+            <div><strong>Proteções da seleção</strong><small>Aplicadas pelo motor existente durante a análise.</small></div>
+            <div class="rd03-criteria"><span>Clientes conhecidos</span><span>Negócios abertos ou ganhos</span><span>Atividades e tarefas em aberto</span><span>E-mails já trabalhados</span><span>Descadastros</span></div>
+        </div>
         <section class="ecpi80-card" id="ecpi80-filters" aria-labelledby="ecpi80-filter-title">
             <div class="ecpi80-cardhead">
                 <div><h2 id="ecpi80-filter-title">1. Encontrar empresas para prospectar</h2><p class="ecpi80-muted">Defina o público. Clientes conhecidos, negociações em andamento e contatos recentes serão excluídos da análise.</p></div>
@@ -162,7 +166,7 @@
                     @endif
                 </div>
                 @if($people->total() > 0)
-                    <div class="ecpi80-summary"><strong>{{ number_format($people->total(), 0, ',', '.') }}</strong><span>e-mails elegíveis após os filtros. Todos serão incluídos no próximo rascunho, após nova validação dos filtros. <span>{{ number_format($excludedCount, 0, ',', '.') }} excluído(s) por você.</span></span></div>
+                    <div class="ecpi80-summary rd03-eligible-result"><strong>{{ number_format($people->total(), 0, ',', '.') }}</strong><span>e-mails elegíveis após os filtros. Todos serão incluídos no próximo rascunho, após nova validação dos filtros. <span>{{ number_format($excludedCount, 0, ',', '.') }} excluído(s) por você.</span></span></div>
                 @else
                     <div class="ecpi80-note">Nenhum destinatário elegível para os filtros atuais. Altere o período ou a origem e analise novamente. O formulário de campanha só aparece quando há resultados.</div>
                 @endif

@@ -13,18 +13,44 @@
     $crmCompanyNames = \Illuminate\Support\Facades\DB::table('hubspot_companies')->whereIn('id',$histFinanceRows->pluck('crm_company_id')->filter()->unique()->values()->all())->pluck('name','id');
     $crmDealNames = \Illuminate\Support\Facades\DB::table('hubspot_deals')->whereIn('id',$histFinanceRows->pluck('crm_deal_id')->filter()->unique()->values()->all())->get(['id','name','stage_label'])->keyBy('id');
     $serviceNames = ['LICENCIAMENTO'=>'Licenciamento','RETROATIVAS'=>'Retroativas','ACOMPANHAMENTO'=>'Acompanhamento','DFE'=>'DF-e','NFSE'=>'NFS-e'];
+    // Redesign 04: use one explicit Blade PHP block.
+    $rd04ProposalCards = [
+        'total'=>['Propostas cadastradas','Não inclui as arquivadas'],
+        'draft'=>['Rascunhos','Em preparação'],
+        'sent'=>['Emitidas / enviadas','Sem aceite identificado'],
+        'accepted'=>['Aceitas','Aceite formal, individual ou indicado pelo negócio'],
+        'declined'=>['Recusadas','Recusa formal, individual ou indicada pelo negócio'],
+        'presented'=>['Apresentadas','Em negociação'],
+        'waiting'=>['Em espera','Oportunidade futura'],
+        'discarded'=>['Descartadas','Situação no HubSpot'],
+        'no_hubspot'=>['Sem negócio no HubSpot','Ausência de negócio confirmada'],
+    ];
 @endphp
 @include('proposals.historical.styles-v2')
 <div class="ecp-history">
     {{-- EC_NO_HUBSPOT_KPI_V3013 --}}
-    <div class="ecp-kpis" aria-label="Indicadores de propostas">
-        @foreach (['total'=>['Propostas cadastradas','Não inclui as arquivadas'],'draft'=>['Rascunhos','Em preparação'],'sent'=>['Emitidas / enviadas','Sem aceite identificado'],'accepted'=>['Aceitas','Aceite formal, individual ou indicado pelo negócio'],'declined'=>['Recusadas','Recusa formal, individual ou indicada pelo negócio'],'presented'=>['Apresentadas','Em negociação'],'waiting'=>['Em espera','Oportunidade futura'],'discarded'=>['Descartadas','Situação no HubSpot'],'no_hubspot'=>['Sem negócio no HubSpot','Ausência de negócio confirmada']] as $histKey=>$histCard)
-            <a class="ecp-kpi {{ $histKey === 'accepted' ? 'ecp-kpi-accepted' : '' }} {{ ($histData['status'] === $histKey || ($histKey === 'total' && $histData['status'] === '')) ? 'ecp-kpi-active' : '' }}" href="{{ url('/propostas').($histKey === 'total' ? '' : '?hist_status='.$histKey) }}">
-                <span class="ecp-label">{{ $histCard[0] }}</span>
-                <strong>{{ number_format($histData['counts'][$histKey],0,',','.') }}</strong>
-                <span class="ecp-sub">{{ $histCard[1] }}</span>
-            </a>
-        @endforeach
+    <div class="rd04-kpi-summary" aria-label="Indicadores de propostas">
+        <div class="ecp-kpis rd04-kpi-primary">
+            @foreach(['total', 'draft', 'accepted'] as $histKey)
+                <a class="ecp-kpi {{ $histKey === 'accepted' ? 'ecp-kpi-accepted' : '' }} {{ ($histData['status'] === $histKey || ($histKey === 'total' && $histData['status'] === '')) ? 'ecp-kpi-active' : '' }}" href="{{ url('/propostas').($histKey === 'total' ? '' : '?hist_status='.$histKey) }}">
+                    <span class="ecp-label">{{ $rd04ProposalCards[$histKey][0] }}</span>
+                    <strong>{{ number_format($histData['counts'][$histKey],0,',','.') }}</strong>
+                    <span class="ecp-sub">{{ $rd04ProposalCards[$histKey][1] }}</span>
+                </a>
+            @endforeach
+        </div>
+        <details class="rd04-more-kpis" @if(in_array($histData['status'], ['sent', 'declined', 'presented', 'waiting', 'discarded', 'no_hubspot'], true)) open @endif>
+            <summary>Resumo completo <span>Outros indicadores comerciais</span></summary>
+            <div class="ecp-kpis rd04-kpi-secondary">
+                @foreach(['sent', 'declined', 'presented', 'waiting', 'discarded', 'no_hubspot'] as $histKey)
+                    <a class="ecp-kpi {{ $histKey === 'accepted' ? 'ecp-kpi-accepted' : '' }} {{ ($histData['status'] === $histKey || ($histKey === 'total' && $histData['status'] === '')) ? 'ecp-kpi-active' : '' }}" href="{{ url('/propostas').($histKey === 'total' ? '' : '?hist_status='.$histKey) }}">
+                        <span class="ecp-label">{{ $rd04ProposalCards[$histKey][0] }}</span>
+                        <strong>{{ number_format($histData['counts'][$histKey],0,',','.') }}</strong>
+                        <span class="ecp-sub">{{ $rd04ProposalCards[$histKey][1] }}</span>
+                    </a>
+                @endforeach
+            </div>
+        </details>
     </div>
     <section class="ecp-panel">
         <div class="ecp-head">

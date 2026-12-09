@@ -9,17 +9,24 @@
     {{-- EC_CRM_CONFIRMATION_V3012 --}}
     @php($nativeCrmContexts3012 = \App\Services\Proposals\ProposalCrmLinkLabelV3011::contexts($list->getCollection()))
 
-    <div class="grid kpis">
-        <div class="card kpi"><label>Propostas cadastradas</label><strong>{{ number_format($counts['total'],0,',','.') }}</strong><small>Não inclui as arquivadas</small></div>
-        <div class="card kpi"><label>Rascunhos</label><strong>{{ number_format($counts['draft'],0,',','.') }}</strong><small>Em preparação</small></div>
+    <div class="rd04-kpi-summary" aria-label="Resumo de propostas">
+        <div class="grid kpis rd04-kpi-primary">
+            <div class="card kpi"><label>Propostas cadastradas</label><strong>{{ number_format($counts['total'],0,',','.') }}</strong><small>Não inclui as arquivadas</small></div>
+            <div class="card kpi"><label>Rascunhos</label><strong>{{ number_format($counts['draft'],0,',','.') }}</strong><small>Em preparação</small></div>
+            <div class="card kpi"><label>Aceitas</label><strong>{{ number_format($counts['accepted'],0,',','.') }}</strong><small>Aceite formal, individual ou indicado pelo negócio</small></div>
+        </div>
+        <details class="rd04-more-kpis" @if(in_array($status, ['issued', 'sent', 'declined', 'presented', 'waiting', 'discarded', 'no_hubspot'], true)) open @endif>
+            <summary>Resumo completo <span>Outros indicadores comerciais</span></summary>
+            <div class="grid kpis rd04-kpi-secondary">
         <div class="card kpi"><label>Emitidas / enviadas</label><strong>{{ number_format($counts['issued'],0,',','.') }}</strong><small>Documentos salvos</small></div>
-        <div class="card kpi"><label>Aceitas</label><strong>{{ number_format($counts['accepted'],0,',','.') }}</strong><small>Aceite formal, individual ou indicado pelo negócio</small></div>
         {{-- EC_COMMERCIAL_STATUS_V30 --}}
         @foreach(['declined','presented','waiting','discarded'] as $state)
             <a class="card kpi" href="{{ route('proposals.index',['status'=>$state]) }}"><label>{{ \App\Services\Proposals\ProposalCommercialStatusV30::LABELS[$state] }}</label><strong>{{ number_format($counts[$state] ?? 0,0,',','.') }}</strong><small>Situação comercial</small></a>
         @endforeach
         {{-- EC_NO_HUBSPOT_KPI_V3013 --}}
         <a class="card kpi" href="{{ route('proposals.index',['status'=>'no_hubspot']) }}" @if($status === 'no_hubspot') aria-current="true" @endif><label>Sem negócio no HubSpot</label><strong>{{ number_format($counts['no_hubspot'],0,',','.') }}</strong><small>Ausência de negócio confirmada</small></a>
+            </div>
+        </details>
     </div>
     <section class="card">
         <div class="cardhead"><div><h2>{{ $status === 'archived' ? 'Propostas arquivadas' : ($status === 'no_hubspot' ? 'Propostas sem negócio no HubSpot' : 'Todas as propostas') }}</h2><small>Histórico preservado, sem recalcular valores antigos</small></div><div class="actions"><a href="{{ route('proposals.index',['status'=>'archived']) }}" class="btn">Arquivadas ({{ $counts['archived'] }})</a>@if($status === 'archived')<a href="{{ route('proposals.index') }}" class="btn">Voltar à lista ativa</a>@endif<a href="{{ route('proposals.import.page') }}" class="btn">Importar PDF antigo</a></div></div>

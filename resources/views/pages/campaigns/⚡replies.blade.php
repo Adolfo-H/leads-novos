@@ -2,14 +2,16 @@
 
 use App\Models\EmailCampaignReply;
 use App\Models\EmailCampaignSuppression;
+use App\Models\EmailCampaignTestMessage;
+use App\Models\User;
 use App\Services\Campaigns\CampaignImapHealth;
 use App\Services\Campaigns\CampaignInboundNoticeFilter;
 use App\Services\Campaigns\CampaignInboundReplyReview;
-use Illuminate\Database\Query\Builder;
-use App\Models\EmailCampaignTestMessage;
-use App\Models\User;
 use App\Services\Campaigns\CampaignReplyReader;
+use App\Services\Campaigns\CampaignResponseFeed;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Computed;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -20,11 +22,16 @@ new class extends Component
 
     // EC_RESPONSES_V23_REPLIES: unified inbox is the default; filters remain intact.
     public string $kind = 'all';
+
     public ?int $selectedId = null;
+
     public ?int $reviewNoticeId = null;
+
     public string $search = '';
+
     // EC_REPLY_MAILBOX_V2_3: read-only linked notices.
     public ?int $noticeBodyId = null;
+
     public ?string $noticeBody = null;
 
     public function mount(): void
@@ -157,7 +164,7 @@ new class extends Component
         $this->ensureNoticeManager();
         abort_if($this->reviewNoticeId === null, 422);
         $noticeId = $this->reviewNoticeId;
-        $address = (string) \Illuminate\Support\Facades\DB::table('email_campaign_inbound_notices')
+        $address = (string) DB::table('email_campaign_inbound_notices')
             ->where('id', $noticeId)->value('from_email');
         $confirmed = $review->confirm($noticeId, (int) auth()->id());
         $this->reviewNoticeId = null;
@@ -231,7 +238,7 @@ new class extends Component
     {
         $this->ensureManager();
 
-        return app(\App\Services\Campaigns\CampaignResponseFeed::class)->globalTotals();
+        return app(CampaignResponseFeed::class)->globalTotals();
     }
 
     /** @return LengthAwarePaginator<int, object> */
@@ -240,7 +247,7 @@ new class extends Component
     {
         $this->ensureManager();
 
-        return app(\App\Services\Campaigns\CampaignResponseFeed::class)->paginate(
+        return app(CampaignResponseFeed::class)->paginate(
             null, $this->search, $this->getPage('paginaRespostas'), 14,
         );
     }
@@ -252,6 +259,7 @@ new class extends Component
         if ($this->selectedId === null) {
             return null;
         }
+
         return $this->kind === 'pilot'
             ? EmailCampaignTestMessage::query()->whereNotNull('replied_at')->with('campaign')->find($this->selectedId)
             : EmailCampaignReply::query()->with(['campaign', 'recipient'])->find($this->selectedId);
@@ -282,8 +290,8 @@ new class extends Component
     }
 };
 ?>
-<div class="ecm6-page ecm7-page ec21-page ec22-page ec21-replies ec22-replies ec69-replies" data-ec69-replies="M07-V69" data-ec21-screen="replies" data-ec22-screen="replies" wire:poll.90s>
-    <header class="ec21-module-header"><div><span class="ec22-kicker">CAMPANHAS / RESPOSTAS</span><h1>Caixa de respostas</h1><p>Somente conversas relacionadas às suas campanhas.</p></div><span class="ec21-status">Respostas registradas</span></header>
+<div class="ecm6-page ecm7-page ec21-page ec22-page ec21-replies ec22-replies ec69-replies" data-ec-redesign="campaigns-replies" data-ec69-replies="M07-V69" data-ec21-screen="replies" data-ec22-screen="replies" wire:poll.90s>
+    <header class="ec21-module-header"><div><span class="ec22-kicker">CAMPANHAS / RESPOSTAS</span><h1>Caixa de respostas</h1><p>Conversas das campanhas, organizadas por categoria e data de recebimento.</p></div><span class="ec21-status">Respostas registradas</span></header>
     @include('campaigns.module-nav')
     {{-- EC_CAMPAIGNS_UNIFIED_V90 --}}
     @include('campaigns.workspace-context')

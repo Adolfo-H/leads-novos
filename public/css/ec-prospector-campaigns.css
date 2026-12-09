@@ -1,0 +1,98 @@
+/* Redesign 03 — presentation only. Shared tokens from ec-prospector-design.css.
+   Scope every rule to the five audited campaign surfaces, not the sending wizard. */
+body.ec-app-body [data-ec-redesign^="campaigns-"] { --rd03-gap: 12px; min-width: 0; }
+body.ec-app-body [data-ec-redesign^="campaigns-"] :is(#rd03-campaign-list,#rd03-planned-rounds,#rd03-sender-accounts,#rd03-smtp-limits) { scroll-margin-top: 86px; }
+body.ec-app-body [data-ec-redesign^="campaigns-"] .rd03-workspaces { display: grid !important; grid-template-columns: repeat(3,minmax(0,1fr)); gap: var(--rd03-gap); margin: 0 0 4px !important; }
+body.ec-app-body [data-ec-redesign^="campaigns-"] .rd03-workspace { box-sizing: border-box; display: grid !important; grid-template-columns: minmax(0,1fr) auto; gap: 5px 10px; align-content: center; min-width: 0; padding: 12px 15px !important; border: 1px solid var(--rd01-line) !important; border-left: 3px solid var(--rd01-teal) !important; border-radius: var(--rd01-radius) !important; background: var(--rd01-surface) !important; text-decoration: none !important; }
+body.ec-app-body [data-ec-redesign^="campaigns-"] .rd03-workspace strong { color: var(--rd01-ink) !important; -webkit-text-fill-color: var(--rd01-ink) !important; font-size: 14px !important; line-height: 1.35; }
+body.ec-app-body [data-ec-redesign^="campaigns-"] .rd03-workspace small { color: var(--rd01-muted) !important; -webkit-text-fill-color: var(--rd01-muted) !important; grid-column: 1; font-size: 12px !important; line-height: 1.4; }
+body.ec-app-body [data-ec-redesign^="campaigns-"] .rd03-workspace > span { grid-column: 2; grid-row: 1/3; align-self: center; color: var(--rd01-teal-text) !important; -webkit-text-fill-color: var(--rd01-teal-text) !important; font-weight: 750; }
+body.ec-app-body [data-ec-redesign^="campaigns-"] .rd03-workspace:hover { border-color: var(--rd01-teal-text) !important; }
+body.ec-app-body [data-ec-redesign^="campaigns-"] :is(.rd03-next-link,.rd03-text-link) { color: var(--rd01-teal-text) !important; -webkit-text-fill-color: var(--rd01-teal-text) !important; font-size: 12px !important; font-weight: 700; text-decoration: underline !important; text-underline-offset: 3px; }
+/* Campaign list: compact operational cards, distinct plans, stable table layout. */
+body.ec-app-body .ec68-home[data-ec-redesign="campaigns-home"] { gap: 14px !important; }
+body.ec-app-body [data-ec-redesign="campaigns-home"] .ec68-stats { gap: var(--rd03-gap) !important; }
+body.ec-app-body [data-ec-redesign="campaigns-home"] .ec68-stat { min-height: 88px !important; padding: 11px 14px !important; border-radius: var(--rd01-radius) !important; }
+body.ec-app-body [data-ec-redesign="campaigns-home"] .ec68-stat strong { font-size: clamp(22px,2.1vw,28px) !important; line-height: 1.15 !important; font-variant-numeric: tabular-nums; }
+body.ec-app-body [data-ec-redesign="campaigns-home"] .ec68-section-heading { padding: 14px 16px !important; gap: 10px !important; }
+body.ec-app-body [data-ec-redesign="campaigns-home"] .ec68-table-tools { padding: 10px 16px !important; gap: 8px !important; }
+body.ec-app-body [data-ec-redesign="campaigns-home"] .ec68-pills { gap: 4px !important; }
+body.ec-app-body [data-ec-redesign="campaigns-home"] .ec68-pills a { min-height: 34px; padding: 6px 10px !important; }
+body.ec-app-body [data-ec-redesign="campaigns-home"] .ec68-table :is(th,td) { padding: 10px 12px !important; vertical-align: middle; }
+body.ec-app-body [data-ec-redesign="campaigns-home"] .ec68-table tr[data-rd03-status="running"] > td:first-child { box-shadow: inset 3px 0 var(--rd01-teal); }
+body.ec-app-body [data-ec-redesign="campaigns-home"] .ec80-rounds-row > td { padding: 0 12px 9px !important; }
+body.ec-app-body [data-ec-redesign="campaigns-home"] .ec80-rounds-details summary { padding: 9px 12px !important; }
+body.ec-app-body [data-ec-redesign="campaigns-home"] .rd03-next-link { display: block; margin-top: 5px; overflow-wrap: anywhere; }
+body.ec-app-body [data-ec-redesign="campaigns-home"] #rd03-planned-rounds { border: 1px solid var(--rd01-line) !important; border-top: 3px solid var(--rd01-teal) !important; border-radius: var(--rd01-radius) !important; background: var(--rd01-surface) !important; }
+body.ec-app-body [data-ec-redesign="campaigns-home"] .ecfv4-home-row { gap: 12px !important; padding: 13px 15px !important; min-width: 0; }
+body.ec-app-body [data-ec-redesign="campaigns-home"] .ecfv4-home-date { min-width: 0; }
+body.ec-app-body [data-ec-redesign="campaigns-home"] .rd03-round-audience { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 10px; border: 1px solid var(--rd01-line) !important; border-radius: 7px; background: var(--rd01-mint) !important; padding: 8px 11px; margin: 8px 0; }
+body.ec-app-body [data-ec-redesign="campaigns-home"] .rd03-round-audience :is(strong,span) { color: var(--rd01-teal-text) !important; -webkit-text-fill-color: var(--rd01-teal-text) !important; font-size: 12px !important; }
+body.ec-app-body [data-ec-redesign="campaigns-home"] .rd03-round-audience small { color: var(--rd01-muted) !important; -webkit-text-fill-color: var(--rd01-muted) !important; flex-basis: 100%; font-size: 11px !important; }
+/* Queue: show real status/occurrences before the non-sending simulator. */
+body.ec-app-body .ec70-queue[data-ec-redesign="campaigns-queue"] { --c70-ink: var(--rd01-ink); --c70-muted: var(--rd01-muted); --c70-border: var(--rd01-line); --c70-surface: var(--rd01-surface); --c70-subtle: var(--rd01-bg); }
+body.ec-app-body [data-ec-redesign="campaigns-queue"] .ec70-section-heading { margin: 15px 0 9px !important; }
+body.ec-app-body [data-ec-redesign="campaigns-queue"] .ec70-queue-metrics { gap: var(--rd03-gap) !important; margin-bottom: 12px !important; }
+body.ec-app-body [data-ec-redesign="campaigns-queue"] .ec70-kpi { padding: 12px 14px !important; border-radius: var(--rd01-radius) !important; background: var(--rd01-surface) !important; }
+body.ec-app-body [data-ec-redesign="campaigns-queue"] .ec70-kpi > span { color: var(--rd01-muted) !important; -webkit-text-fill-color: var(--rd01-muted) !important; }
+body.ec-app-body [data-ec-redesign="campaigns-queue"] .ec70-kpi strong { font-size: 26px !important; color: var(--rd01-ink) !important; -webkit-text-fill-color: var(--rd01-ink) !important; font-variant-numeric: tabular-nums; }
+body.ec-app-body [data-ec-redesign="campaigns-queue"] .ec70-kpi.is-caution { border-top: 3px solid var(--rd01-warning) !important; }
+body.ec-app-body [data-ec-redesign="campaigns-queue"] .ec70-kpi.is-caution strong { color: var(--rd01-warning) !important; -webkit-text-fill-color: var(--rd01-warning) !important; }
+body.ec-app-body [data-ec-redesign="campaigns-queue"] .rd03-queue-priority { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: stretch; gap: var(--rd03-gap); margin-bottom: 14px; }
+body.ec-app-body [data-ec-redesign="campaigns-queue"] :is(.ec70-card,.ec70-card-header) { background: var(--rd01-surface) !important; border-color: var(--rd01-line) !important; }
+body.ec-app-body [data-ec-redesign="campaigns-queue"] .ec70-card-header { padding: 12px 16px !important; }
+body.ec-app-body [data-ec-redesign="campaigns-queue"] .ec70-card-header h2 { font-size: 17px !important; }
+body.ec-app-body [data-ec-redesign="campaigns-queue"] .ec70-card-content { padding: 16px !important; }
+body.ec-app-body [data-ec-redesign="campaigns-queue"] .ec70-rate-list { padding: 4px 16px 8px !important; }
+body.ec-app-body [data-ec-redesign="campaigns-queue"] .ec70-rate-list > div { padding: 8px 0 !important; border-color: var(--rd01-line); }
+body.ec-app-body [data-ec-redesign="campaigns-queue"] .ec70-rate-list dt { color: var(--rd01-muted) !important; -webkit-text-fill-color: var(--rd01-muted) !important; }
+body.ec-app-body [data-ec-redesign="campaigns-queue"] .ec70-rate-list dd { color: var(--rd01-ink) !important; -webkit-text-fill-color: var(--rd01-ink) !important; }
+body.ec-app-body [data-ec-redesign="campaigns-queue"] .rd03-attention { border-top: 3px solid var(--rd01-warning) !important; }
+body.ec-app-body [data-ec-redesign="campaigns-queue"] .rd03-next-send { border-top: 3px solid var(--rd01-teal) !important; }
+body.ec-app-body [data-ec-redesign="campaigns-queue"] .rd03-queue-counts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; padding: 12px 16px 0; }
+body.ec-app-body [data-ec-redesign="campaigns-queue"] .rd03-queue-counts > div { display: grid; gap: 4px; padding: 11px; border-radius: 7px; background: var(--rd01-bg) !important; }
+body.ec-app-body [data-ec-redesign="campaigns-queue"] .rd03-queue-counts span { font-size: 12px; color: var(--rd01-muted) !important; }
+body.ec-app-body [data-ec-redesign="campaigns-queue"] .rd03-queue-counts strong { font-size: 23px; color: var(--rd01-ink) !important; -webkit-text-fill-color: var(--rd01-ink) !important; }
+body.ec-app-body [data-ec-redesign="campaigns-queue"] .rd03-next-send .ec70-note { padding: 0 16px; margin: 10px 0 !important; }
+body.ec-app-body [data-ec-redesign="campaigns-queue"] .rd03-next-send .rd03-text-link { display: inline-block; margin: 0 16px 14px; }
+body.ec-app-body [data-ec-redesign="campaigns-queue"] .ec70-aside { grid-template-columns: minmax(0,1fr) !important; }
+/* Replies: preserve backend chronological order; distinguish evidence, not an invented unread state. */
+body.ec-app-body .ec69-replies[data-ec-redesign="campaigns-replies"] .ec69-reply-filter-card { padding: 13px 16px !important; margin-bottom: 12px !important; }
+body.ec-app-body [data-ec-redesign="campaigns-replies"] .ec-v22-feed { gap: 9px !important; }
+body.ec-app-body [data-ec-redesign="campaigns-replies"] .rd03-response-item { padding: 12px 14px !important; border-radius: var(--rd01-radius) !important; border-left: 3px solid var(--rd01-line) !important; }
+body.ec-app-body [data-ec-redesign="campaigns-replies"] .rd03-response-item[data-rd03-kind="human"] { border-left-color: var(--rd01-teal) !important; }
+body.ec-app-body [data-ec-redesign="campaigns-replies"] .rd03-response-item[data-rd03-kind="review"] { border-left-color: var(--rd01-warning) !important; }
+body.ec-app-body [data-ec-redesign="campaigns-replies"] .rd03-response-identity { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; margin: 6px 0; min-width: 0; }
+body.ec-app-body [data-ec-redesign="campaigns-replies"] .rd03-response-identity p { margin: 0 !important; overflow-wrap: anywhere; }
+body.ec-app-body [data-ec-redesign="campaigns-replies"] .rd03-response-campaign { color: var(--rd01-muted) !important; -webkit-text-fill-color: var(--rd01-muted) !important; border: 1px solid var(--rd01-line); background: var(--rd01-bg) !important; border-radius: 6px; font-size: 11px; padding: 3px 7px; overflow-wrap: anywhere; }
+body.ec-app-body [data-ec-redesign="campaigns-replies"] .ec21-inbox-item { padding: 10px 12px !important; }
+body.ec-app-body [data-ec-redesign="campaigns-replies"] .ec21-inbox-copy { min-width: 0; overflow-wrap: anywhere; }
+/* SMTP: scope explanation remains immediately adjacent to the original guarded submit. */
+body.ec-app-body [data-ec-redesign="campaigns-settings"] .rd03-settings-nav { margin-bottom: 12px !important; }
+body.ec-app-body [data-ec-redesign="campaigns-settings"] .ec90-server-advanced { background: var(--rd01-surface) !important; border-color: var(--rd01-line) !important; }
+body.ec-app-body [data-ec-redesign="campaigns-settings"] .ec22-metric-grid strong { overflow-wrap: normal !important; word-break: normal !important; font-size: clamp(16px,1.8vw,24px) !important; }
+body.ec-app-body [data-ec-redesign="campaigns-settings"] .rd03-settings-impact { border: 1px solid var(--rd01-line) !important; border-left: 3px solid var(--rd01-teal) !important; border-radius: 7px; background: var(--rd01-mint) !important; padding: 11px 13px; margin: 12px 0; }
+body.ec-app-body [data-ec-redesign="campaigns-settings"] .rd03-settings-impact strong { color: var(--rd01-teal-text) !important; -webkit-text-fill-color: var(--rd01-teal-text) !important; font-size: 13px; }
+body.ec-app-body [data-ec-redesign="campaigns-settings"] .rd03-settings-impact :is(p,small) { color: var(--rd01-ink) !important; -webkit-text-fill-color: var(--rd01-ink) !important; margin: 5px 0 0 !important; font-size: 12px; line-height: 1.5; }
+/* Prospecting: counts only after analysis and the existing documented protections. */
+body.ec-app-body .ecpi80[data-ec-redesign="campaigns-prospecting"] .ecpi80-kpi { padding: 12px 14px !important; min-height: 86px !important; border-radius: var(--rd01-radius) !important; }
+body.ec-app-body [data-ec-redesign="campaigns-prospecting"] .rd03-eligibility { display: grid; gap: 9px; border: 1px solid var(--rd01-line) !important; border-radius: var(--rd01-radius); border-left: 3px solid var(--rd01-teal) !important; background: var(--rd01-surface) !important; padding: 12px 15px; margin: 0 0 12px; }
+body.ec-app-body [data-ec-redesign="campaigns-prospecting"] .rd03-eligibility strong { font-size: 13px; color: var(--rd01-ink) !important; -webkit-text-fill-color: var(--rd01-ink) !important; }
+body.ec-app-body [data-ec-redesign="campaigns-prospecting"] .rd03-eligibility small { margin-left: 8px; color: var(--rd01-muted) !important; -webkit-text-fill-color: var(--rd01-muted) !important; font-size: 12px; }
+body.ec-app-body [data-ec-redesign="campaigns-prospecting"] .rd03-criteria { display: flex; flex-wrap: wrap; gap: 6px; }
+body.ec-app-body [data-ec-redesign="campaigns-prospecting"] .rd03-criteria span { background: var(--rd01-mint) !important; color: var(--rd01-teal-text) !important; -webkit-text-fill-color: var(--rd01-teal-text) !important; border: 1px solid var(--rd01-line); font-size: 12px; font-weight: 650; border-radius: 6px; padding: 4px 8px; }
+body.ec-app-body [data-ec-redesign="campaigns-prospecting"] .ecpi80-card { padding: 15px 18px !important; border-radius: var(--rd01-radius) !important; }
+body.ec-app-body [data-ec-redesign="campaigns-prospecting"] .ecpi80-fields { gap: 10px 14px !important; }
+body.ec-app-body [data-ec-redesign="campaigns-prospecting"] .ecpi80-field > :is(input,select) { min-height: 38px !important; }
+body.ec-app-body [data-ec-redesign="campaigns-prospecting"] .rd03-eligible-result { border-left: 3px solid var(--rd01-teal) !important; }
+body.ec-app-body [data-ec-redesign="campaigns-prospecting"] .ecpi80 table :is(th,td) { padding: 9px 12px !important; }
+/* Do not repaint legacy modal/composer internals. Only new UI and targeted surfaces. */
+@media (max-width: 900px) {
+    body.ec-app-body [data-ec-redesign^="campaigns-"] .rd03-workspaces { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    body.ec-app-body [data-ec-redesign="campaigns-queue"] .rd03-queue-priority { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 620px) {
+    body.ec-app-body [data-ec-redesign^="campaigns-"] .rd03-workspaces { grid-template-columns: minmax(0,1fr); }
+    body.ec-app-body [data-ec-redesign="campaigns-prospecting"] .rd03-eligibility small { display: block; margin: 3px 0 0; }
+    body.ec-app-body [data-ec-redesign="campaigns-replies"] .rd03-response-identity { align-items: flex-start; flex-direction: column; }
+}

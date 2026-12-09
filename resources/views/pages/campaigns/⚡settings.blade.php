@@ -75,7 +75,7 @@ new class extends Component
     }
 };
 ?>
-<div class="ecm6-page ecm7-page ec21-page ec22-page ec22-settings ec70-settings" data-campaigns-settings="NO-GLOBAL-SEND-WINDOW">
+<div class="ecm6-page ecm7-page ec21-page ec22-page ec22-settings ec70-settings" data-ec-redesign="campaigns-settings" data-campaigns-settings="NO-GLOBAL-SEND-WINDOW">
     <header class="ec22-module-head">
         <div>
             <span class="ec22-kicker">CAMPANHAS / CONFIGURAÇÕES</span>
@@ -87,7 +87,16 @@ new class extends Component
 
     @include('campaigns.module-nav')
 
-    @include('campaigns.sender-profiles-preparation')
+    <nav class="rd03-workspaces rd03-settings-nav" aria-label="Seções das configurações de envio">
+        @if (auth()->user()?->isCommercialManager())
+            <a class="rd03-workspace" href="#rd03-sender-accounts"><strong>Remetentes e caixas</strong><small>Contas comerciais de envio</small><span aria-hidden="true">↓</span></a>
+        @endif
+        <a class="rd03-workspace" href="#rd03-smtp-limits"><strong>Limites operacionais</strong><small>Capacidade e política efetiva</small><span aria-hidden="true">↓</span></a>
+        <a class="rd03-workspace" href="{{ route('campaigns.queue') }}" wire:navigate><strong>Monitor de envios</strong><small>Consultar fila e ocorrências</small><span aria-hidden="true">→</span></a>
+    </nav>
+    <div id="rd03-sender-accounts">
+        @include('campaigns.sender-profiles-preparation')
+    </div>
 
     @if (session('policy_success'))
         <div class="ec22-success" role="status">{{ session('policy_success') }}</div>
@@ -98,7 +107,7 @@ new class extends Component
         <p>Defina apenas a capacidade que o provedor SMTP autorizou. O tempo desejado é escolhido durante a criação de cada campanha.</p>
     </div>
 
-    <section class="ec90-server-advanced" style="border:1px solid #d7e7e3;border-radius:12px;padding:15px;background:white;margin-top:18px">
+    <section id="rd03-smtp-limits" class="ec90-server-advanced" style="border:1px solid #d7e7e3;border-radius:12px;padding:15px;background:white;margin-top:18px">
         <h2 class="ec92-smtp-visible-title" style="color:#08786b;font-weight:720">Limites SMTP globais</h2>
         <div class="ec22-two-columns ec22-settings-grid" style="margin-top:16px">
             <section class="ec22-card ec22-settings-form">
@@ -143,6 +152,11 @@ new class extends Component
                         @endif
                         @error('capacityConfirmed')<div class="ec22-error" role="alert">{{ $message }}</div>@enderror
                         @error('policy')<div class="ec22-error" role="alert">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="rd03-settings-impact" aria-label="Alcance das alterações">
+                        <strong>Alcance da alteração</strong>
+                        <p>{{ $activate ? 'A política efetiva ficará limitada pelos tetos autorizados. As cotas são globais, compartilhadas entre as contas.' : 'Salvar como planejamento não modifica os limites efetivos.' }}</p>
+                        <small>Salvar não inicia, retoma ou aprova nenhuma campanha.</small>
                     </div>
                     <button type="submit" class="ec22-button ec22-button-primary" @disabled(auth()->user()?->isCommercialSeller()) wire:loading.attr="disabled" wire:target="saveSettings">
                         Salvar limites autorizados

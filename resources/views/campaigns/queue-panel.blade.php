@@ -1,5 +1,5 @@
 {{-- CAMPANHAS_FILA_V70: os dados vêm somente dos métodos existentes no componente Livewire. --}}
-<div class="ecm6-page ecm7-page ec21-page ec22-page ec70-queue" data-ec21-screen="queue" data-campaign-queue="M10-V70" wire:poll.60s>
+<div class="ecm6-page ecm7-page ec21-page ec22-page ec70-queue" data-ec-redesign="campaigns-queue" data-ec21-screen="queue" data-campaign-queue="M10-V70" wire:poll.60s>
     <header class="ec70-queue-header">
         <div>
             <span class="ec70-eyebrow">CAMPANHAS / ENVIO</span>
@@ -26,11 +26,11 @@
     </div>
     <section class="ec70-queue-metrics" aria-label="Situação dos e-mails comerciais">
         @foreach ([
+            ['Exigem atenção', 'uncertain', 'Resultado ainda não confirmado'],
             ['Aguardando', 'pending', 'Aguardando liberação'],
             ['Reservados', 'reserved', 'Prontos para a fila'],
             ['Em processamento', 'sending', 'Tentativas iniciadas'],
             ['Aceitos pelo SMTP', 'sent', 'O SMTP aceitou a mensagem'],
-            ['Exigem atenção', 'uncertain', 'Resultado ainda não confirmado'],
         ] as [$caption, $key, $description])
             <div class="ec70-kpi {{ $key === 'uncertain' ? 'is-caution' : '' }}" wire:key="ec70-queue-stat-{{ $key }}">
                 <span>{{ $caption }}</span>
@@ -39,6 +39,28 @@
             </div>
         @endforeach
     </section>
+
+    <div class="rd03-queue-priority">
+        <section class="ec70-card rd03-attention" aria-labelledby="ec70-attention-title">
+            <header class="ec70-card-header"><div><h2 id="ec70-attention-title">Precisa de atenção</h2><p>Itens que merecem acompanhamento.</p></div></header>
+            <dl class="ec70-rate-list ec70-attention-list">
+                <div><dt>Reservas antigas</dt><dd>{{ number_format((int) $this->health['stale_reserved'], 0, ',', '.') }}</dd></div>
+                <div><dt>Envios sem confirmação</dt><dd>{{ number_format((int) $this->health['stale_sending'], 0, ',', '.') }}</dd></div>
+                <div><dt>Descadastros e bloqueios</dt><dd>{{ number_format((int) $this->health['suppressed'], 0, ',', '.') }}</dd></div>
+                <div><dt>Cancelados</dt><dd>{{ number_format((int) $this->health['canceled'], 0, ',', '.') }}</dd></div>
+            </dl>
+            <p class="ec70-note">Mensagens com resultado incerto não são reenviadas automaticamente para evitar duplicidade.</p>
+        </section>
+        <section class="ec70-card rd03-next-send" aria-labelledby="rd03-next-send-title">
+            <header class="ec70-card-header"><div><h2 id="rd03-next-send-title">Próximos envios</h2><p>Somente campanhas autorizadas entram no processamento.</p></div></header>
+            <div class="rd03-queue-counts">
+                <div><span>Aguardando</span><strong>{{ number_format((int) $this->health['pending'], 0, ',', '.') }}</strong></div>
+                <div><span>Reservados</span><strong>{{ number_format((int) $this->health['reserved'], 0, ',', '.') }}</strong></div>
+            </div>
+            <p class="ec70-note">{{ $this->health['safe_mode'] ? 'Os disparos comerciais estão bloqueados.' : 'O próximo envio depende das autorizações, cotas e disponibilidade do SMTP.' }} Nenhum horário é garantido.</p>
+            <a class="rd03-text-link" href="{{ route('campaigns.index') }}#rd03-planned-rounds">Conferir programação das campanhas →</a>
+        </section>
+    </div>
 
     <div class="ec70-queue-layout">
         <section class="ec70-card ec70-simulator" aria-labelledby="ec70-simulator-title">
@@ -95,16 +117,7 @@
                     <a class="ec70-btn ec70-btn-primary" href="{{ route('campaigns.settings') }}" wire:navigate>Ajustar meus limites →</a>
                 </div>
             </section>
-            <section class="ec70-card" aria-labelledby="ec70-attention-title">
-                <header class="ec70-card-header"><div><h2 id="ec70-attention-title">Precisa de atenção</h2><p>Itens que merecem acompanhamento.</p></div></header>
-                <dl class="ec70-rate-list ec70-attention-list">
-                    <div><dt>Reservas antigas</dt><dd>{{ number_format((int) $this->health['stale_reserved'], 0, ',', '.') }}</dd></div>
-                    <div><dt>Envios sem confirmação</dt><dd>{{ number_format((int) $this->health['stale_sending'], 0, ',', '.') }}</dd></div>
-                    <div><dt>Descadastros e bloqueios</dt><dd>{{ number_format((int) $this->health['suppressed'], 0, ',', '.') }}</dd></div>
-                    <div><dt>Cancelados</dt><dd>{{ number_format((int) $this->health['canceled'], 0, ',', '.') }}</dd></div>
-                </dl>
-                <p class="ec70-note">Mensagens com resultado incerto não são reenviadas automaticamente para evitar duplicidade.</p>
-            </section>
+
         </aside>
     </div>
 

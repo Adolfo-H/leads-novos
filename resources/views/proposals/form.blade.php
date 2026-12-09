@@ -23,14 +23,14 @@
         ];
     @endphp
     @include('proposals.create-style-v3026')
-    <div class="ec-create26" data-ec-proposal-create-v3026 data-company-url="{{ route('proposals.company-picker-v3026') }}">
-        <div class="ec-create26-progress" aria-label="Etapas do rascunho">
+    <div class="ec-create26 rd04-create" data-ec-proposal-create-v3026 data-company-url="{{ route('proposals.company-picker-v3026') }}">
+        <nav class="ec-create26-progress" aria-label="Etapas do rascunho">
             <a href="#ec26-cliente"><span>01</span><div><b>Cliente</b><small>Identificação e contato</small></div></a>
             <i aria-hidden="true"></i>
             <a href="#ec26-servicos"><span>02</span><div><b>Serviços e volumes</b><small>Escopo da proposta</small></div></a>
             <i aria-hidden="true"></i>
             <a href="#ec26-condicoes"><span>03</span><div><b>Condições</b><small>Revisão e rascunho</small></div></a>
-        </div>
+        </nav>
         <div class="ec-create26-layout">
             <form action="{{ $action }}" method="post" enctype="multipart/form-data" id="ec26-form" class="ec-create26-form">
                 @csrf @if($proposal) @method('PUT') @endif
@@ -150,7 +150,7 @@
             </form>
             <aside class="ec-create26-aside" aria-label="Resumo da proposta">
                 <section class="card ec-create26-summary">
-                    <div class="ec-create26-summary-head"><span class="ec-create26-summary-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7m-7 4h7"/></svg></span><div><h2>Resumo da proposta</h2><p>Atualizado durante o preenchimento</p></div></div>
+                    <div class="rd04-summary-caption">RESUMO DO RASCUNHO</div><div class="ec-create26-summary-head"><span class="ec-create26-summary-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7m-7 4h7"/></svg></span><div><h2>Resumo da proposta</h2><p>Atualizado durante o preenchimento</p></div></div>
                     <div class="ec-create26-summary-item"><small>Cliente</small><strong data-summary-client>{{ $fill('client_name') ?: 'Não informado' }}</strong><span data-summary-cnpj>{{ $fill('client_cnpj') }}</span></div>
                     <div class="ec-create26-summary-item"><small>Serviços selecionados <b data-summary-count>{{ count($servicesSelected) }}</b></small><ul data-summary-services>@foreach($servicesSelected as $code)<li>{{ $serviceDetails[$code][0] ?? $code }}</li>@endforeach</ul></div>
                     <div class="ec-create26-summary-item"><small>Volumes de referência</small><div data-summary-volumes><span>Informe os volumes dos serviços.</span></div></div>

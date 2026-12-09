@@ -29,7 +29,7 @@
             ->whereIn('email_campaign_id', $ec68Rows->pluck('id')->all())
             ->orderByDesc('id')->get()->unique('email_campaign_id')->keyBy('email_campaign_id');
 @endphp
-<section class="ec68-home" aria-label="Visão geral de campanhas" data-ec68-screen="M01" data-ec80-grouped="v1" wire:poll.60s>
+<section class="ec68-home" data-ec-redesign="campaigns-home" aria-label="Visão geral de campanhas" data-ec68-screen="M01" data-ec80-grouped="v1" wire:poll.60s>
     <style>
     [data-ec80-grouped="v1"] .ec80-subline { display:block; font-size:11px; color:#718699; margin-top:5px; white-space:normal; }
     [data-ec80-grouped="v1"] .ec80-rounds-row > td { padding:0 14px 15px !important; border-top:0; }
@@ -49,6 +49,17 @@
     [data-ec80-grouped="v1"] .ec80-round-disclaimer { margin:0 14px 12px; color:#68808a; font-size:11px; }
     @media(max-width:700px){[data-ec80-grouped="v1"] .ec80-round-item{flex-wrap:wrap}[data-ec80-grouped="v1"] .ec80-round-item button{margin-left:40px}}
     </style>
+    <nav class="rd03-workspaces" aria-label="Acompanhamento das campanhas">
+        <a class="rd03-workspace" href="{{ route('campaigns.index', ['situacao' => 'running', 'buscar' => $campaignSearch]) }}#rd03-campaign-list">
+            <strong>Campanhas em curso</strong><small>Consultar o filtro Enviando</small><span aria-hidden="true">→</span>
+        </a>
+        <a class="rd03-workspace" href="#rd03-planned-rounds">
+            <strong>Próximas rodadas</strong><small>Previsões e retornos planejados</small><span aria-hidden="true">↓</span>
+        </a>
+        <a class="rd03-workspace" href="{{ route('campaigns.queue') }}" wire:navigate>
+            <strong>Monitor de envios</strong><small>Fila, limites e ocorrências</small><span aria-hidden="true">→</span>
+        </a>
+    </nav>
     <div class="ec68-stats" aria-label="Indicadores reais da operação">
         <article class="ec68-stat"><span>Rascunhos</span><strong>{{ $ec68Fmt($counts['drafts']) }}</strong><small>Em preparação, sem envio</small></article>
         <article class="ec68-stat"><span>Fila ativa</span><strong>{{ $ec68Fmt($counts['queue']) }}</strong><small>Pendentes ou reservados para envio</small></article>
@@ -56,7 +67,7 @@
         <article class="ec68-stat"><span>Respostas</span><strong>{{ $ec68Fmt($counts['replies']) }}</strong><small>{{ $counts['replies_human'] }} comerciais · {{ $counts['replies_useful'] }} retornos úteis</small></article>
     </div>
 
-    <section class="ec68-card ec68-campaigns" aria-labelledby="ec68-list-title">
+    <section id="rd03-campaign-list" class="ec68-card ec68-campaigns" aria-labelledby="ec68-list-title">
         <div class="ec68-section-heading">
             <div><h2 id="ec68-list-title">Minhas campanhas</h2><p>Uma campanha por linha. Abra para ver a 1ª abordagem, próximas rodadas e os resultados dos retornos no mesmo histórico.</p></div>
             <span class="ec68-total">{{ $ec68Fmt($counts['campaigns']) }} campanhas principais</span>
@@ -95,10 +106,13 @@
                         $ec80MorePlanned = $ec80Plan !== null
                             && (int) $ec80Plan->sent_rounds < (int) $ec80Plan->max_rounds;
                     @endphp
-                    <tr wire:key="ec80-main-{{ $item->id }}" data-ec80-campaign-root="{{ $item->id }}">
+                    <tr wire:key="ec80-main-{{ $item->id }}" data-ec80-campaign-root="{{ $item->id }}" data-rd03-status="{{ $ec80Status }}">
                         <td>
                             <a class="ec68-link" href="{{ route('campaigns.index', ['campanha' => $item->id]) }}">{{ $item->name }}</a>
                             <span class="ec80-subline">{{ $ec80RoundCount }} {{ $ec80RoundCount === 1 ? 'rodada' : 'rodadas' }} · campanha #{{ $item->id }}</span>
+                            @if ($ec80MorePlanned)
+                                <a class="rd03-next-link" href="{{ route('campaigns.index', ['campanha' => $item->id]) }}#ecv5-cronograma">Próximo retorno · {{ (bool) $ec80Plan->automatic ? 'Automático' : 'Somente planejado' }}</a>
+                            @endif
                         </td>
                         <td><span class="ec68-status ec68-status--{{ $ec80Status }}">{{ $ec80StatusLabel }}</span></td>
                         <td>{{ $ec68Fmt($ec80Messages) }} <span class="ec80-subline">mensagens nas rodadas</span></td>
