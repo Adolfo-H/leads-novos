@@ -19,6 +19,7 @@ use App\Http\Controllers\CampaignWizardController;
 use App\Http\Controllers\EcProposalsController;
 use App\Http\Controllers\HistoricalProposalCrmController;
 use App\Http\Controllers\HubSpotWebhookController;
+use App\Http\Controllers\MicrosoftAgendaController;
 use App\Http\Controllers\ProposalCompanyLookupV3026Controller;
 use App\Http\Controllers\ProposalCrmDecisionV309Controller;
 use App\Http\Controllers\ProposalCrmPublishV3027Controller;
@@ -361,4 +362,18 @@ Route::middleware(['auth', 'verified', 'commercial.manager'])->prefix('agenda')-
     Route::post('/calendarios/{calendar}/compartilhar', [TeamAgendaV3035Controller::class, 'sharing'])->whereNumber('calendar')->middleware('throttle:30,1,ec-agenda-sharing:')->name('sharing');
     Route::post('/contas/{account}/sincronizar', [TeamAgendaV3035Controller::class, 'sync'])->whereNumber('account')->middleware('throttle:5,1,ec-agenda-sync:')->name('sync');
     Route::post('/contas/{account}/desconectar', [TeamAgendaV3035Controller::class, 'disconnect'])->whereNumber('account')->middleware('throttle:10,1,ec-agenda-disconnect:')->name('disconnect');
+});
+
+// Agenda Microsoft 365: delegated access to the authenticated manager's own mailbox.
+Route::middleware(['auth', 'verified', 'commercial.manager'])->prefix('agenda/microsoft')->name('agenda.microsoft.')->group(function (): void {
+    Route::get('/', [MicrosoftAgendaController::class, 'index'])->middleware('throttle:30,1,ec-agenda-ms-read:')->name('index');
+    Route::post('/conectar', [MicrosoftAgendaController::class, 'connect'])->middleware('throttle:5,1,ec-agenda-ms-connect:')->name('connect');
+    Route::get('/retorno', [MicrosoftAgendaController::class, 'callback'])->middleware('throttle:10,1,ec-agenda-ms-callback:')->name('callback');
+    Route::middleware('throttle:10,1,ec-agenda-ms-write:')->group(function (): void {
+        Route::post('/criar', [MicrosoftAgendaController::class, 'store'])->name('store');
+        Route::post('/alterar', [MicrosoftAgendaController::class, 'update'])->name('update');
+        Route::post('/cancelar', [MicrosoftAgendaController::class, 'cancel'])->name('cancel');
+        Route::post('/desconectar', [MicrosoftAgendaController::class, 'disconnect'])->name('disconnect');
+        Route::post('/conciliar', [MicrosoftAgendaController::class, 'reconcile'])->name('reconcile');
+    });
 });
