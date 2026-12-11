@@ -178,11 +178,31 @@
                             $contact = $dr3024['contact'];
                             $dateV13 = $dr3024['issued_on'];
                         }
+                        $negotiated = $historical ? \App\Services\Proposals\NegotiatedProposalTerms::read($evidence, $histProposal->getAttribute('dossier_document_sha256_v1')) : null;
+                        if ($negotiated !== null) {
+                            $title = $negotiated['title'];
+                            $responsible = $negotiated['responsible_name'];
+                            $responsibleEmail = $negotiated['responsible_email'];
+                            $contact = $negotiated['contact'];
+                            $svc = [$negotiated['service']];
+                            $reviewV24 = [];
+                            $documentReviewV3024 = [];
+                            $implantationV306 = [];
+                            $numberV10 = [];
+                            $bundle = false;
+                        }
                     @endphp
                         <td><span class="e3034-deal-name">{{ $deal->name ?: $dealExternal3034 }}</span><div class="ecp-name" title="{{ $title }}">{{ str_replace('_',' ',(string)$title) }}</div>@if(!$historical && (int)$histProposal->revision>0)<span class="ecp-sub">REV{{ $histProposal->revision }} · versão atual</span>@endif @if((int)$histProposal->getAttribute('pending_revisions_v304')>0)<span class="ecp-sub">Revisão em preparação</span>@endif@if(!empty($implantationV306['cover_number']))<span class="ecp-sub">Capa: EC {{ $implantationV306['cover_number'] }} · arquivo EC {{ $implantationV306['filename_number'] }}</span>@elseif($reviewV24)<span class="ecp-sub">{{ $reviewV24['cover_number'] === 'Não informado' ? 'Sem numeração na capa' : 'Capa: EC '.$reviewV24['cover_number'] }}@if($reviewV24['filename_number'] !== $reviewV24['cover_number']) · arquivo EC {{ $reviewV24['filename_number'] }}@endif</span>@elseif(!empty($numberV10['number_warning']))<span class="ecp-sub">Capa: EC {{ $numberV10['document_number'] }} · conferir número do arquivo</span>@elseif($histProposal->getAttribute('hist_number'))<span class="ecp-sub">EC {{ $histProposal->getAttribute('hist_year') }} / {{ $histProposal->getAttribute('hist_number') }}</span>@elseif(!empty($numberV10['document_number']))<span class="ecp-sub">EC {{ $numberV10['document_number'] }} · capa</span>@endif</td>
                         <td>@if(!empty($reviewV24['scope']))<span class="ecp-service">{{ $reviewV24['scope'] }}</span>@else @forelse($svc as $code)<span class="ecp-service">{{ $bundle && $code === 'ACOMPANHAMENTO' ? 'Acompanhamento retroativo' : ($serviceNames[$code] ?? $code) }}</span>@empty<span class="ecp-sub">Não identificado</span>@endforelse @endif<span class="e3034-status">{{ $statusText }}</span></td>
                         <td>
-                            @if($documentReviewV3024)
+                            @if($negotiated !== null)
+                                <div class="ecp-money">{{ \App\Services\Proposals\NegotiatedProposalTerms::money($negotiated['monthly_cents']) }}/mês</div>
+                                <span class="ecp-sub">Condição comercial negociada · {{ $negotiated['revision_label'] }}</span>
+                                @if($negotiated['setup_cents'] !== null)
+                                    <span class="ecp-sub">Implantação única: {{ \App\Services\Proposals\NegotiatedProposalTerms::money($negotiated['setup_cents']) }}</span>
+                                @endif
+                                <span class="ecp-sub">Fluxo até {{ \App\Services\Proposals\NegotiatedProposalTerms::month($negotiated['last_monthly']) }}: {{ \App\Services\Proposals\NegotiatedProposalTerms::money($negotiated['total_cents']) }}</span>
+                            @elseif($documentReviewV3024)
                                 <div class="ecp-money">{{ \App\Services\Proposals\HistoricalProposalReadModel::money($documentReviewV3024['monthly']) }}/mês</div>
                                 @if($documentReviewV3024['monthly_label'] !== 'Mensalidade histórica')<span class="ecp-sub">{{ $documentReviewV3024['monthly_label'] }}</span>@endif
                                 @if($documentReviewV3024['net'])<span class="ecp-sub">Valor líquido · tributos à parte</span>@endif
@@ -223,7 +243,7 @@
                                 @foreach($declaredV11 as $candidateV11)<span class="ecp-sub">{{ \App\Services\Proposals\HistoricalProposalReadModel::money($candidateV11) }}</span>@endforeach
                             @elseif($monthly !== null)<div class="ecp-money">{{ \App\Services\Proposals\HistoricalProposalReadModel::money($monthly) }}<span class="ecp-sub" style="display:inline">/mês</span></div>@if($historical && ($finance['billing_mode'] ?? '') === 'pre_fixed_reference')<span class="ecp-sub">Estimativa pré-fixada</span><span class="ecp-sub">Pós-fixada: conforme uso</span>@endif @if($state === 'previous_review')<span class="ecp-sub">Valor a conferir</span>@endif
                             @else<span class="ecp-chip ecp-chip-pending">{{ $state === 'conflict' ? 'Valores divergentes' : 'Mensalidade pendente' }}</span>@endif
-                            @if(!$documentReviewV3024 && !$reviewV24 && !$packageV12 && !$useV13Price)
+                            @if($negotiated === null && !$documentReviewV3024 && !$reviewV24 && !$packageV12 && !$useV13Price)
                             @if(!$historical && count($nativeItems)>0)
                                 @foreach($nativeItems as $nativeCode=>$nativeItem)
                                     @if(isset($nativeItem['implementation']) && (float)$nativeItem['implementation']>0)<span class="ecp-sub">Implantação ({{ $serviceNames[$nativeCode] ?? $nativeCode }}): {{ \App\Services\Proposals\HistoricalProposalReadModel::money($nativeItem['implementation']) }}</span>@endif
@@ -232,6 +252,6 @@
                             @elseif($once !== null && $svc !== ['RETROATIVAS'] && $state !== 'not_applicable')<div class="ecp-money" style="margin-top:3px">{{ \App\Services\Proposals\HistoricalProposalReadModel::money($once) }}</div><span class="ecp-sub">{{ $percentV10 ? 'Desenvolvimento · pontual' : (!$historical ? 'Implantação e avulsos' : (($svc !== ['RETROATIVAS'] && $implantation !== null && $once == $implantation) ? ($conditionalImplantation ? 'Implantação condicional' : 'Implantação') : 'Valor do serviço / pontual')) }} @if(($finance['one_time_state'] ?? '') === 'previous_review')· a conferir @endif</span>@endif
                             @if($historical && $implantation !== null && ($bundle || $svc === ['RETROATIVAS'] || $once === null || $once != $implantation))<span class="ecp-sub">{{ $conditionalImplantation ? 'Implantação condicional: ' : 'Implantação: ' }}{{ \App\Services\Proposals\HistoricalProposalReadModel::money($implantation) }}</span>@endif
                             @endif
-                            @if(!$documentReviewV3024 && ($implantationV306['mode'] ?? '') === 'not_stated')<span class="ecp-sub">Sem implantação prevista</span>@endif
+                            @if($negotiated === null && !$documentReviewV3024 && ($implantationV306['mode'] ?? '') === 'not_stated')<span class="ecp-sub">Sem implantação prevista</span>@endif
                             @if($dealValue3034 !== null)<span class="e3034-sub">Valor do negócio (CRM): {{ $dealValue3034 }}</span>@endif
                         </td>

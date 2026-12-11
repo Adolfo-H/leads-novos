@@ -9,7 +9,7 @@
 @media(max-width:1250px){.ec-agenda35 .ag-day{min-height:180px}}@media(max-width:520px){.ec-agenda35 .ag-day{min-height:0}}
 </style>
 <div class="ec-agenda35" data-agenda-v3035 data-agenda-v3037 data-ec-redesign="agenda">
-    <header class="ag-flex"><div><span class="ag-eyebrow">EXPORTCONTROL · EQUIPE</span><h1>Agenda</h1><p class="ag-sub">Reuniões e compromissos da equipe · horário de Brasília.</p></div><a class="ag-btn ag-primary" href="#ag-conexoes">+ Adicionar agenda</a></header>
+    <header class="ag-flex"><div><h1>Agenda</h1><p class="ag-sub">Reuniões e compromissos da equipe · horário de Brasília.</p></div><div class="ag-actions"><a class="ag-btn ag-primary" href="{{ route('agenda.microsoft.index') }}">Minhas reuniões · Teams</a><a class="ag-btn" href="#ag-conexoes">Adicionar agenda ICS</a></div></header>
     @if(session('agenda_ok'))<div class="ag-note" role="status">{{ session('agenda_ok') }}</div>@endif
     @if(session('agenda_error'))<div class="ag-note ag-alert" role="alert">{{ session('agenda_error') }}</div>@endif
     @if($errors->any())<div class="ag-note ag-alert" role="alert">Confira as informações antes de continuar.</div>@endif

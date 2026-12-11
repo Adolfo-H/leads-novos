@@ -53,6 +53,7 @@ final class DossierProposalReadModelV3034
                 'hist.historic_number as hist_number', 'hist.issued_on as hist_issued_on', 'hist.responsible_name as hist_responsible_name',
                 'hist.responsible_email as hist_responsible_email', 'hist.monthly_amount as hist_monthly_amount', 'hist.one_time_amount as hist_one_time_amount',
                 'hist.services as hist_services', 'hist.commercial_status as hist_commercial_status', 'hist.evidence as dossier_evidence_v3034',
+                'hist.document_sha256 as dossier_document_sha256_v1',
             ])
             ->with(['documents' => static fn ($query) => $query->whereIn('kind', ['proposal_pdf', 'consolidated_pdf', 'historical_pdf', 'historical_original'])->orderBy('id')])
             ->orderByDesc('ec_proposals.issued_on')

@@ -20,6 +20,7 @@
                 'contacts.*',
                 'campaigns.*',
                 'proposals.*',
+                'agenda.*',
                 'imports.*',
                 'leads.*',
                 'profile.edit',
@@ -266,7 +267,7 @@
 
         <div class="ec-topbar-context">
 
-            @unless (request()->routeIs('leads.index', 'companies.show', 'prospecting.*', 'proposals.*', 'access.requests.*', 'contacts.whatsapp', 'campaigns.*'))
+            @unless (request()->routeIs('agenda.*', 'leads.index', 'companies.show', 'prospecting.*', 'proposals.*', 'access.requests.*', 'contacts.whatsapp', 'campaigns.*'))
                 <span class="ec-topbar-eyebrow">
                     ExportControl
                 </span>

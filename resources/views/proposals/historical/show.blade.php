@@ -195,6 +195,13 @@
         if ($dr3024['trial'] !== null) { $conditions['teste'] = $dr3024['trial']; }
     }
 
+    $negotiated = \App\Services\Proposals\NegotiatedProposalTerms::read($histEvidence, $histInfo?->document_sha256);
+    if ($negotiated !== null) {
+        $title = $negotiated['title'];
+        $reviewV24 = [];
+        $implantationV306 = [];
+        $numberV10 = [];
+    }
 @endphp
 {{-- EC_INDIVIDUAL_DECISION_V3018 --}}
 @include('proposals.historical.styles-v2')
@@ -208,7 +215,7 @@
                 <span class="ecpd-document-icon-v3033" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg></span>
                 <div class="ecpd-title-copy-v3033">
                     <h1 class="ecp-detail-title">{{ str_replace('_',' ',(string)$title) }}</h1>
-            <div class="ecpd-meta">@include('proposals.detail-status-v3022',['detailState3022'=>$effectiveV30,'detailLabel3022'=>($effectiveV30 === 'accepted' && $formal ? 'Aceita formalmente' : ($priorCrmV29 ? 'Aceite anterior · conferir anexo' : (\App\Services\Proposals\ProposalCommercialStatusV30::LABELS[$effectiveV30] ?? $effectiveV30)))])<span class="ecpd-origin">Importada</span><span class="ecp-sub">{{ $reviewV24['client'] ?? $identity['client_legal_name'] ?? $histProposal->client_name }} @if(!empty($implantationV306['cover_number'])) · EC {{ $implantationV306['cover_number'] }} @elseif($reviewV24) · {{ $reviewV24['cover_number'] === 'Não informado' ? 'Sem numeração na capa' : 'EC '.$reviewV24['cover_number'] }} @elseif(!empty($numberV10['document_number'])) · EC {{ $numberV10['document_number'] }} @elseif($histInfo?->historic_number) · EC {{ $histInfo->historic_year }} / {{ $histInfo->historic_number }} @endif</span></div>
+            <div class="ecpd-meta">@include('proposals.detail-status-v3022',['detailState3022'=>$effectiveV30,'detailLabel3022'=>($effectiveV30 === 'accepted' && $formal ? 'Aceita formalmente' : ($priorCrmV29 ? 'Aceite anterior · conferir anexo' : (\App\Services\Proposals\ProposalCommercialStatusV30::LABELS[$effectiveV30] ?? $effectiveV30)))])<span class="ecpd-origin">Importada</span><span class="ecp-sub">{{ $negotiated['client'] ?? $reviewV24['client'] ?? $identity['client_legal_name'] ?? $histProposal->client_name }} @if(!empty($implantationV306['cover_number'])) · EC {{ $implantationV306['cover_number'] }} @elseif($reviewV24) · {{ $reviewV24['cover_number'] === 'Não informado' ? 'Sem numeração na capa' : 'EC '.$reviewV24['cover_number'] }} @elseif(!empty($numberV10['document_number'])) · EC {{ $numberV10['document_number'] }} @elseif($histInfo?->historic_number) · EC {{ $histInfo->historic_year }} / {{ $histInfo->historic_number }} @endif</span></div>
                 </div>
             </div>
         </div>
@@ -219,6 +226,9 @@
     @include('proposals.detail-nav-v3022')
     <div class="ecpd-body">
         <div class="ecpd-main" id="ec-detail-overview">
+    @if($negotiated !== null)
+        @include('proposals.historical.negotiated-detail')
+    @else
     {{-- EC_DOCUMENT_REVIEW_V3017: dados de referência do documento histórico, sem repricing. --}}
     @if(($histEvidence['document_review_v3017']['version'] ?? null) === 3017)
         <div class="ecp-note ecp-spaced"><strong>Referência documental:</strong> {{ $histEvidence['document_review_v3017']['detail_note'] }}</div>
@@ -372,6 +382,7 @@
         @if(!empty($conditions['observacoes']))<div class="ecp-note ecp-spaced"><h3 style="margin-bottom:5px">Observações comerciais</h3>{{ $conditions['observacoes'] }}</div>@endif
     </section>
     @endif {{-- revisão documental V16; demais propostas usam o fluxo V13 --}}
+    @endif {{-- condição negociada tem projeção documental própria --}}
     <section class="ecp-panel" id="ec-detail-docs">
         <div class="ecp-head"><h2>Documentos e versões</h2><span class="ecp-sub">Documentos originais · registro importado</span></div>
         @forelse($histDocs as $doc)

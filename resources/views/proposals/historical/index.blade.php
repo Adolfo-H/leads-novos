@@ -9,7 +9,7 @@
     $histCrmContexts3012 = \App\Services\Proposals\ProposalCrmLinkLabelV3011::contexts($histPage->getCollection());
     $histFinanceRows = \Illuminate\Support\Facades\DB::table('ec_proposal_history_metadata')
         ->whereIn('proposal_id', $histPage->getCollection()->pluck('id')->all())
-        ->get(['proposal_id', 'evidence', 'crm_company_id', 'crm_deal_id'])->keyBy('proposal_id');
+        ->get(['proposal_id', 'document_sha256', 'evidence', 'crm_company_id', 'crm_deal_id'])->keyBy('proposal_id');
     $crmCompanyNames = \Illuminate\Support\Facades\DB::table('hubspot_companies')->whereIn('id',$histFinanceRows->pluck('crm_company_id')->filter()->unique()->values()->all())->pluck('name','id');
     $crmDealNames = \Illuminate\Support\Facades\DB::table('hubspot_deals')->whereIn('id',$histFinanceRows->pluck('crm_deal_id')->filter()->unique()->values()->all())->get(['id','name','stage_label'])->keyBy('id');
     $serviceNames = ['LICENCIAMENTO'=>'Licenciamento','RETROATIVAS'=>'Retroativas','ACOMPANHAMENTO'=>'Acompanhamento','DFE'=>'DF-e','NFSE'=>'NFS-e'];
@@ -247,14 +247,34 @@
                             $contact = $dr3024['contact'];
                             $dateV13 = $dr3024['issued_on'];
                         }
+                        $negotiated = $historical ? \App\Services\Proposals\NegotiatedProposalTerms::read($evidence, $crmHistoryRow?->document_sha256) : null;
+                        if ($negotiated !== null) {
+                            $title = $negotiated['title'];
+                            $responsible = $negotiated['responsible_name'];
+                            $responsibleEmail = $negotiated['responsible_email'];
+                            $contact = $negotiated['contact'];
+                            $svc = [$negotiated['service']];
+                            $reviewV24 = [];
+                            $documentReviewV3024 = [];
+                            $implantationV306 = [];
+                            $numberV10 = [];
+                            $bundle = false;
+                        }
                     @endphp
                     <tr>
                         <td><div class="ecp-name" title="{{ $title }}">{{ str_replace('_',' ',(string)$title) }}</div>@if(!$historical && (int)$histProposal->revision>0)<span class="ecp-sub">REV{{ $histProposal->revision }} · versão atual</span>@endif @if((int)$histProposal->getAttribute('pending_revisions_v304')>0)<span class="ecp-sub">Revisão em preparação</span>@endif@if(!empty($implantationV306['cover_number']))<span class="ecp-sub">Capa: EC {{ $implantationV306['cover_number'] }} · arquivo EC {{ $implantationV306['filename_number'] }}</span>@elseif($reviewV24)<span class="ecp-sub">{{ $reviewV24['cover_number'] === 'Não informado' ? 'Sem numeração na capa' : 'Capa: EC '.$reviewV24['cover_number'] }}@if($reviewV24['filename_number'] !== $reviewV24['cover_number']) · arquivo EC {{ $reviewV24['filename_number'] }}@endif</span>@elseif(!empty($numberV10['number_warning']))<span class="ecp-sub">Capa: EC {{ $numberV10['document_number'] }} · conferir número do arquivo</span>@elseif($histProposal->getAttribute('hist_number'))<span class="ecp-sub">EC {{ $histProposal->getAttribute('hist_year') }} / {{ $histProposal->getAttribute('hist_number') }}</span>@elseif(!empty($numberV10['document_number']))<span class="ecp-sub">EC {{ $numberV10['document_number'] }} · capa</span>@endif</td>
-                        <td><div class="ecp-client">{{ $reviewV24['client'] ?? $identity['client_legal_name'] ?? $histProposal->client_name }}</div>@if($contact)<span class="ecp-sub">Contato: {{ $contact }}</span>@endif</td>
+                        <td><div class="ecp-client">{{ $negotiated['client'] ?? $reviewV24['client'] ?? $identity['client_legal_name'] ?? $histProposal->client_name }}</div>@if($contact)<span class="ecp-sub">Contato: {{ $contact }}</span>@endif</td>
                         <td>{{ $responsible ?: 'Não identificado' }}@if($responsibleEmail)<span class="ecp-sub" style="overflow-wrap:anywhere">{{ $responsibleEmail }}</span>@endif</td>
                         <td>@if(!empty($reviewV24['scope']))<span class="ecp-service">{{ $reviewV24['scope'] }}</span>@else @forelse($svc as $code)<span class="ecp-service">{{ $bundle && $code === 'ACOMPANHAMENTO' ? 'Acompanhamento retroativo' : ($serviceNames[$code] ?? $code) }}</span>@empty<span class="ecp-sub">Não identificado</span>@endforelse @endif</td>
                         <td>
-                            @if($documentReviewV3024)
+                            @if($negotiated !== null)
+                                <div class="ecp-money">{{ \App\Services\Proposals\NegotiatedProposalTerms::money($negotiated['monthly_cents']) }}/mês</div>
+                                <span class="ecp-sub">Condição comercial negociada · {{ $negotiated['revision_label'] }}</span>
+                                @if($negotiated['setup_cents'] !== null)
+                                    <span class="ecp-sub">Implantação única: {{ \App\Services\Proposals\NegotiatedProposalTerms::money($negotiated['setup_cents']) }}</span>
+                                @endif
+                                <span class="ecp-sub">Fluxo até {{ \App\Services\Proposals\NegotiatedProposalTerms::month($negotiated['last_monthly']) }}: {{ \App\Services\Proposals\NegotiatedProposalTerms::money($negotiated['total_cents']) }}</span>
+                            @elseif($documentReviewV3024)
                                 <div class="ecp-money">{{ \App\Services\Proposals\HistoricalProposalReadModel::money($documentReviewV3024['monthly']) }}/mês</div>
                                 @if($documentReviewV3024['monthly_label'] !== 'Mensalidade histórica')<span class="ecp-sub">{{ $documentReviewV3024['monthly_label'] }}</span>@endif
                                 @if($documentReviewV3024['net'])<span class="ecp-sub">Valor líquido · tributos à parte</span>@endif
@@ -295,7 +315,7 @@
                                 @foreach($declaredV11 as $candidateV11)<span class="ecp-sub">{{ \App\Services\Proposals\HistoricalProposalReadModel::money($candidateV11) }}</span>@endforeach
                             @elseif($monthly !== null)<div class="ecp-money">{{ \App\Services\Proposals\HistoricalProposalReadModel::money($monthly) }}<span class="ecp-sub" style="display:inline">/mês</span></div>@if($historical && ($finance['billing_mode'] ?? '') === 'pre_fixed_reference')<span class="ecp-sub">Estimativa pré-fixada</span><span class="ecp-sub">Pós-fixada: conforme uso</span>@endif @if($state === 'previous_review')<span class="ecp-sub">Valor a conferir</span>@endif
                             @else<span class="ecp-chip ecp-chip-pending">{{ $state === 'conflict' ? 'Valores divergentes' : 'Mensalidade pendente' }}</span>@endif
-                            @if(!$documentReviewV3024 && !$reviewV24 && !$packageV12 && !$useV13Price)
+                            @if($negotiated === null && !$documentReviewV3024 && !$reviewV24 && !$packageV12 && !$useV13Price)
                             @if(!$historical && count($nativeItems)>0)
                                 @foreach($nativeItems as $nativeCode=>$nativeItem)
                                     @if(isset($nativeItem['implementation']) && (float)$nativeItem['implementation']>0)<span class="ecp-sub">Implantação ({{ $serviceNames[$nativeCode] ?? $nativeCode }}): {{ \App\Services\Proposals\HistoricalProposalReadModel::money($nativeItem['implementation']) }}</span>@endif
@@ -304,10 +324,10 @@
                             @elseif($once !== null && $svc !== ['RETROATIVAS'] && $state !== 'not_applicable')<div class="ecp-money" style="margin-top:3px">{{ \App\Services\Proposals\HistoricalProposalReadModel::money($once) }}</div><span class="ecp-sub">{{ $percentV10 ? 'Desenvolvimento · pontual' : (!$historical ? 'Implantação e avulsos' : (($svc !== ['RETROATIVAS'] && $implantation !== null && $once == $implantation) ? ($conditionalImplantation ? 'Implantação condicional' : 'Implantação') : 'Valor do serviço / pontual')) }} @if(($finance['one_time_state'] ?? '') === 'previous_review')· a conferir @endif</span>@endif
                             @if($historical && $implantation !== null && ($bundle || $svc === ['RETROATIVAS'] || $once === null || $once != $implantation))<span class="ecp-sub">{{ $conditionalImplantation ? 'Implantação condicional: ' : 'Implantação: ' }}{{ \App\Services\Proposals\HistoricalProposalReadModel::money($implantation) }}</span>@endif
                             @endif
-                            @if(!$documentReviewV3024 && ($implantationV306['mode'] ?? '') === 'not_stated')<span class="ecp-sub">Sem implantação prevista</span>@endif
+                            @if($negotiated === null && !$documentReviewV3024 && ($implantationV306['mode'] ?? '') === 'not_stated')<span class="ecp-sub">Sem implantação prevista</span>@endif
                         </td>
                         <td><span class="ecp-chip {{ $statusClass }}" data-proposal-display-status="{{ $effectiveV30 }}" @if($effectiveV30 === 'no_hubspot') data-crm-link-state="none" @endif>{{ $statusText }}</span>{{-- EC_INDIVIDUAL_DECISION_V3018 --}}@include('proposals.individual-row-v3018',['individualRow3018'=>$histProposal,'individualEffective3018'=>$effectiveV30])@include('proposals.crm-row-status-v309',['crmContext3012'=>$histCrmContexts3012[(int)$histProposal->id] ?? []])</td>
-                        <td class="ecp-nowrap">{{ \App\Services\Proposals\HistoricalProposalReadModel::date($reviewV24['issued_on'] ?? $histProposal->getAttribute('hist_issued_on') ?? $histProposal->issued_on ?? $dateV13) }}@if($documentReviewV3024 && $documentReviewV3024['issue_conflict'])<span class="ecp-sub">Capa; rodapé 25/03/2025</span>@endif@if(empty($reviewV24['issued_on']) && !$histProposal->getAttribute('hist_issued_on') && !$histProposal->issued_on && $histProposal->getAttribute('hist_year'))<span class="ecp-sub">Ano: {{ $histProposal->getAttribute('hist_year') }}</span>@endif</td>
+                        <td class="ecp-nowrap">{{ \App\Services\Proposals\HistoricalProposalReadModel::date($negotiated['issued_on'] ?? $reviewV24['issued_on'] ?? $histProposal->getAttribute('hist_issued_on') ?? $histProposal->issued_on ?? $dateV13) }}@if($documentReviewV3024 && $documentReviewV3024['issue_conflict'])<span class="ecp-sub">Capa; rodapé 25/03/2025</span>@endif@if(empty($reviewV24['issued_on']) && !$histProposal->getAttribute('hist_issued_on') && !$histProposal->issued_on && $histProposal->getAttribute('hist_year'))<span class="ecp-sub">Ano: {{ $histProposal->getAttribute('hist_year') }}</span>@endif</td>
                         <td class="ecp-action ecp-nowrap">@include('proposals.row-actions-v308',['actionProposal'=>$histProposal,'actionLinks'=>$histDealLinksV308[(int)$histProposal->id] ?? [],'actionArchived'=>$histData['status'] === 'archived','actionFilter'=>$histData['status']])</td>
                     </tr>
                 @empty<tr><td colspan="8" class="ecp-empty">Nenhuma proposta encontrada.</td></tr>@endforelse
